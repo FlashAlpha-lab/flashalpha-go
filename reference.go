@@ -27,8 +27,8 @@ type TickersResponse struct {
 
 // SymbolsResponse is the typed body of GET /v1/symbols.
 //
-// Reports the symbols currently held in the live in-memory store (refreshed
-// every 5–10 s). Note is a server-supplied caveat safe to surface verbatim;
+// Reports the symbols that currently have live data. Note is a
+// server-supplied caveat safe to surface verbatim;
 // LastUpdated is the ISO timestamp of the most recent refresh.
 type SymbolsResponse struct {
 	// ResponseEnvelope carries data_as_of and endpoint_version.
@@ -39,7 +39,7 @@ type SymbolsResponse struct {
 	Count int `json:"count"`
 	// Note is a caveat about on-demand availability (safe to surface).
 	Note string `json:"note"`
-	// LastUpdated is the ISO 8601 timestamp of the most recent store refresh.
+	// LastUpdated is the ISO 8601 timestamp of the most recent update.
 	LastUpdated string `json:"last_updated"`
 }
 

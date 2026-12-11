@@ -1,6 +1,6 @@
 # flashalpha-go
 
-Official Go client for the [FlashAlpha](https://flashalpha.com) options analytics API.
+Official Go client for the [FlashAlpha](https://flashalpha.com/?utm_source=github&utm_medium=readme&utm_campaign=repo-flashalpha-go&utm_content=intro) options analytics API.
 
 FlashAlpha delivers institutional-grade options analytics including a **live
 options screener** (filter/rank symbols by GEX, VRP, IV, greeks, harvest scores,
@@ -8,7 +8,7 @@ and custom formulas), gamma exposure (GEX), delta exposure (DEX), vanna and
 charm exposure, volatility surfaces, 0DTE analytics, and Black-Scholes-Merton
 pricing utilities — all via a simple REST API.
 
-> 🔑 **[Get a free API key at flashalpha.com →](https://flashalpha.com)** · 📚 [API documentation](https://flashalpha.com/docs) · 💹 [FlashAlpha options analytics API](https://flashalpha.com)
+> 🔑 **[Get a free API key at flashalpha.com →](https://flashalpha.com/?utm_source=github&utm_medium=readme&utm_campaign=repo-flashalpha-go&utm_content=intro)** · 📚 [API documentation](https://flashalpha.com/docs/lab-api-overview?utm_source=github&utm_medium=readme&utm_campaign=repo-flashalpha-go&utm_content=intro) · 💹 [FlashAlpha options analytics API](https://flashalpha.com/?utm_source=github&utm_medium=readme&utm_campaign=repo-flashalpha-go&utm_content=intro)
 
 ## Installation
 
@@ -27,60 +27,145 @@ import (
     "context"
     "fmt"
     "log"
+    "time"
 
     flashalpha "github.com/FlashAlpha-lab/flashalpha-go"
 )
 
 func main() {
-    client := flashalpha.NewClient("YOUR_API_KEY")
+    client := flashalpha.NewClient("YOUR_API_KEY") // Get a free key at flashalpha.com
     ctx := context.Background()
 
-    // Gamma exposure for SPY
-    gex, err := client.Gex(ctx, "SPY")
+    // A Free key covers stocks such as AAPL, with one later expiry per GEX call.
+    // Pick the first AAPL expiry after today (a same-day expiry needs Growth).
+    today := time.Now().UTC().Format("2006-01-02")
+    chain, err := client.OptionsTyped(ctx, "AAPL")
     if err != nil {
         log.Fatal(err)
     }
-    fmt.Println(gex)
+    expiry := ""
+    for _, e := range chain.Expirations {
+        if e.Expiration > today && (expiry == "" || e.Expiration < expiry) {
+            expiry = e.Expiration
+        }
+    }
 
-    // 0DTE analytics
-    dte, err := client.ZeroDte(ctx, "SPY", flashalpha.WithStrikeRange(0.05))
+    // Gamma exposure by strike for that expiry
+    gex, err := client.GexTyped(ctx, "AAPL", flashalpha.WithExpiration(expiry))
     if err != nil {
         log.Fatal(err)
     }
-    fmt.Println(dte)
-
-    // BSM greeks
-    greeks, err := client.Greeks(ctx, flashalpha.GreeksParams{
-        Spot:   450,
-        Strike: 455,
-        DTE:    30,
-        Sigma:  0.20,
-        Type:   "call",
-    })
-    if err != nil {
-        log.Fatal(err)
+    if gex.NetGex != nil {
+        fmt.Printf("Net GEX: %.0f\n", *gex.NetGex)
     }
-    fmt.Println(greeks)
-
-    // Live options screener — harvestable VRP setups
-    limit := 10
-    screen, err := client.Screener(ctx, flashalpha.ScreenerRequest{
-        Filters: flashalpha.ScreenerGroup{
-            Op: "and",
-            Conditions: []interface{}{
-                flashalpha.ScreenerLeaf{Field: "regime", Operator: "eq", Value: "positive_gamma"},
-                flashalpha.ScreenerLeaf{Field: "harvest_score", Operator: "gte", Value: 65},
-            },
-        },
-        Sort:   []flashalpha.ScreenerSort{{Field: "harvest_score", Direction: "desc"}},
-        Select: []string{"symbol", "price", "harvest_score", "dealer_flow_risk"},
-        Limit:  &limit,
-    })
-    if err != nil {
-        log.Fatal(err)
+    // Use GammaFlip as a level only when GammaFlipStatus is "available".
+    // Any other status means the level is unverified or missing.
+    if s := gex.GammaFlipStatus; s != nil && *s == "available" && gex.GammaFlip != nil {
+        fmt.Printf("Gamma flip: %.2f\n", *gex.GammaFlip)
     }
-    fmt.Println(screen)
 }
+```
+
+> Sample response, trimmed. Values are illustrative, not market data. Your key returns live numbers in the same shape.
+
+```json
+{
+  "symbol": "AAPL",
+  "underlying_price": 250.0,
+  "as_of": "2026-12-11T15:30:00Z",
+  "gamma_flip": 246.5,
+  "gamma_flip_status": "available",
+  "net_gex": 412500000,
+  "net_gex_label": "positive",
+  "strikes": [
+    {
+      "strike": 245.0,
+      "call_gex": 38200000,
+      "put_gex": -51700000,
+      "net_gex": -13500000,
+      "call_oi": 8400,
+      "put_oi": 11300,
+      "call_volume": 1920,
+      "put_volume": 2610,
+      "call_oi_change": 350,
+      "put_oi_change": -120
+    },
+    {
+      "strike": 250.0,
+      "call_gex": 96400000,
+      "put_gex": -42100000,
+      "net_gex": 54300000,
+      "call_oi": 21500,
+      "put_oi": 9200,
+      "call_volume": 5480,
+      "put_volume": 2050,
+      "call_oi_change": 1210,
+      "put_oi_change": 40
+    },
+    {
+      "strike": 255.0,
+      "call_gex": 71800000,
+      "put_gex": -9600000,
+      "net_gex": 62200000,
+      "call_oi": 16900,
+      "put_oi": 2300,
+      "call_volume": 3870,
+      "put_volume": 640,
+      "call_oi_change": 880,
+      "put_oi_change": -15
+    }
+  ],
+  "endpoint_version": "2026.12.04",
+  "data_as_of": {
+    "equity_feed": "2026-12-11T15:30:00Z",
+    "equity_options_feed": "2026-12-11T15:30:00Z"
+  }
+}
+```
+
+`GexTyped` decodes these fields into `GexResponse` (`NetGex`, `GammaFlip`, `Strikes` and so on). `Gex` returns the same JSON as a `map[string]interface{}`.
+
+More calls. Run these inside `main` after the Quick Start:
+
+```go
+// 0DTE analytics (Growth+)
+dte, err := client.ZeroDte(ctx, "SPY", flashalpha.WithStrikeRange(0.05))
+if err != nil {
+    log.Fatal(err)
+}
+fmt.Println(dte)
+
+// BSM greeks
+greeks, err := client.Greeks(ctx, flashalpha.GreeksParams{
+    Spot:   450,
+    Strike: 455,
+    DTE:    30,
+    Sigma:  0.20,
+    Type:   "call",
+})
+if err != nil {
+    log.Fatal(err)
+}
+fmt.Println(greeks)
+
+// Live options screener, harvestable VRP setups (Growth+)
+limit := 10
+screen, err := client.Screener(ctx, flashalpha.ScreenerRequest{
+    Filters: flashalpha.ScreenerGroup{
+        Op: "and",
+        Conditions: []interface{}{
+            flashalpha.ScreenerLeaf{Field: "regime", Operator: "eq", Value: "positive_gamma"},
+            flashalpha.ScreenerLeaf{Field: "harvest_score", Operator: "gte", Value: 65},
+        },
+    },
+    Sort:   []flashalpha.ScreenerSort{{Field: "harvest_score", Direction: "desc"}},
+    Select: []string{"symbol", "price", "harvest_score", "dealer_flow_risk"},
+    Limit:  &limit,
+})
+if err != nil {
+    log.Fatal(err)
+}
+fmt.Println(screen)
 ```
 
 ## sell-window: should you sell options today?
@@ -169,12 +254,22 @@ deployment that produced it. That is every method on this client except the hand
 return a bare JSON array - see the note at the end of this section.
 
 ```go
-gex, err := client.GexTyped(ctx, "SPY")
+// GEX across all expiries needs Growth. ETFs such as SPY need Basic or higher.
+snapshot, err := client.GexTyped(ctx, "SPY")
+if err != nil {
+    log.Fatal(err)
+}
 
-*gex.DataAsOf.EquityOptionsFeed // "2026-08-25T18:48:58.204Z"
-*gex.DataAsOf.OiFeed            // "2026-08-24T20:00:00.000Z"  prior session's close
-gex.DataAsOf.Node               // "fa2"
-gex.EndpointVersion             // "2026.08.25"
+if d := snapshot.DataAsOf; d != nil {
+    if d.EquityOptionsFeed != nil {
+        fmt.Println(*d.EquityOptionsFeed) // "2026-08-25T18:48:58.204Z"
+    }
+    if d.OiFeed != nil {
+        fmt.Println(*d.OiFeed) // "2026-08-24T20:00:00.000Z"  prior session's close
+    }
+    fmt.Println(d.Node) // "api-1"
+}
+fmt.Println(snapshot.EndpointVersion) // "2026.08.25"
 ```
 
 Every response type embeds `ResponseEnvelope`, so `DataAsOf` and `EndpointVersion` are
@@ -221,8 +316,8 @@ response headers instead - but this client returns the parsed body only and does
 surface response headers, so the envelope is **not reachable through those methods**.
 Call the HTTP endpoint directly if you need provenance for one of them.
 
-Full reference: <https://flashalpha.com/docs/lab-api-overview#response-envelope> and the
-methodology whitepaper at <https://flashalpha.com/methodology#freshness-reporting>.
+Full reference: [flashalpha.com/docs/lab-api-overview#response-envelope](https://flashalpha.com/docs/lab-api-overview?utm_source=github&utm_medium=readme&utm_campaign=repo-flashalpha-go&utm_content=data-as-of#response-envelope) and the
+methodology whitepaper at [flashalpha.com/methodology#freshness-reporting](https://flashalpha.com/methodology?utm_source=github&utm_medium=readme&utm_campaign=repo-flashalpha-go&utm_content=data-as-of#freshness-reporting).
 ## Strategy signals, earnings, and structures
 
 The SDK covers the full FlashAlpha analytics surface — actionable **strategy
@@ -230,9 +325,8 @@ signals**, **earnings analytics**, and multi-leg **structure** pricing:
 
 ```go
 // Strategy signal — one typed decision envelope (StrategyDecisionResponse)
-// shared by all 10 strategy endpoints.
+// shared by all 10 strategy endpoints. Vol carry requires Alpha+.
 sig, err := client.StrategyVolCarry(ctx, "SPY",
-    flashalpha.WithStrategyExpiry("2026-06-19"),
     flashalpha.WithStrategyMinCredit(0.50),
 )
 if err != nil {
@@ -266,7 +360,7 @@ fmt.Printf("breakevens=%v max_profit=%v max_loss=%v\n",
 ## Authentication
 
 Every request requires an API key passed via the `X-Api-Key` header. Get your
-key at [flashalpha.com](https://flashalpha.com).
+key at [flashalpha.com](https://flashalpha.com/?utm_source=github&utm_medium=readme&utm_campaign=repo-flashalpha-go&utm_content=authentication).
 
 ```go
 client := flashalpha.NewClient(os.Getenv("FLASHALPHA_API_KEY"))
@@ -473,36 +567,54 @@ Use the `=F` suffix - bare `ES`/`NQ` are equities, not futures. In raw REST path
 
 ## Functional Options
 
-Optional parameters use the functional options pattern:
+Optional parameters use the functional options pattern. Run these inside `main`
+after the Quick Start, which sets `expiry`:
 
 ```go
-// Gex with expiration filter and minimum open interest
-gex, err := client.Gex(ctx, "SPY",
-    flashalpha.WithExpiration("2025-12-19"),
+// Gex with expiration filter and minimum open interest.
+rawGex, err := client.Gex(ctx, "AAPL",
+    flashalpha.WithExpiration(expiry),
     flashalpha.WithMinOI(500),
 )
+if err != nil {
+    log.Fatal(err)
+}
+fmt.Println(rawGex)
 
-// Delta exposure filtered to one expiry
-dex, err := client.Dex(ctx, "QQQ",
-    flashalpha.WithDexExpiration("2025-12-19"),
+// Delta exposure filtered to one expiry (Basic+)
+dex, err := client.Dex(ctx, "AAPL",
+    flashalpha.WithDexExpiration(expiry),
 )
+if err != nil {
+    log.Fatal(err)
+}
+fmt.Println(dex)
 
-// 0DTE analytics with custom strike range
+// 0DTE analytics with custom strike range (Growth+)
 dte, err := client.ZeroDte(ctx, "SPY",
     flashalpha.WithStrikeRange(0.05),
 )
+if err != nil {
+    log.Fatal(err)
+}
+fmt.Println(dte)
 
-// Option quote filtered by expiry, strike, and type
-oq, err := client.OptionQuote(ctx, "SPY",
-    flashalpha.WithOptionExpiry("2025-12-19"),
-    flashalpha.WithStrike(450.0),
+// Option quote filtered by expiry, strike, and type (Growth+)
+oq, err := client.OptionQuote(ctx, "AAPL",
+    flashalpha.WithOptionExpiry(expiry),
+    flashalpha.WithStrike(250.0),
     flashalpha.WithOptionType("call"),
 )
+if err != nil {
+    log.Fatal(err)
+}
+fmt.Println(oq)
 ```
 
 ## Pricing Parameters
 
-The `Greeks`, `IV`, and `Kelly` endpoints accept parameter structs:
+The `Greeks`, `IV`, and `Kelly` endpoints accept parameter structs. Run these inside
+`main` after the Quick Start:
 
 ```go
 // Greeks
@@ -514,6 +626,10 @@ result, err := client.Greeks(ctx, flashalpha.GreeksParams{
     Type:   "call", // "call" or "put" (default: "call")
     // R and Q are optional *float64 pointers
 })
+if err != nil {
+    log.Fatal(err)
+}
+fmt.Println(result)
 
 // Implied Volatility
 iv, err := client.IV(ctx, flashalpha.IVParams{
@@ -523,6 +639,10 @@ iv, err := client.IV(ctx, flashalpha.IVParams{
     Price:  10.5,  // market price of the option
     Type:   "call",
 })
+if err != nil {
+    log.Fatal(err)
+}
+fmt.Println(iv)
 
 // Kelly Criterion
 kelly, err := client.Kelly(ctx, flashalpha.KellyParams{
@@ -534,15 +654,19 @@ kelly, err := client.Kelly(ctx, flashalpha.KellyParams{
     Mu:      0.08,  // expected annual return of the underlying
     Type:    "call",
 })
+if err != nil {
+    log.Fatal(err)
+}
+fmt.Println(kelly)
 ```
 
 ## Error Handling
 
 All errors implement the `error` interface. Use type assertions to access
-structured error data:
+structured error data. Run this inside `main` after the Quick Start:
 
 ```go
-result, err := client.Gex(ctx, "SPY")
+_, err = client.Gex(ctx, "SPY") // GEX across all expiries needs Growth
 if err != nil {
     switch e := err.(type) {
     case *flashalpha.AuthenticationError:
@@ -610,8 +734,8 @@ MIT. See [LICENSE](LICENSE).
 
 ## Links
 
-- [FlashAlpha](https://flashalpha.com) — API keys, docs, pricing
-- [API Documentation](https://flashalpha.com/docs)
+- [FlashAlpha](https://flashalpha.com/?utm_source=github&utm_medium=readme&utm_campaign=repo-flashalpha-go&utm_content=links) — API keys, docs, pricing
+- [API Documentation](https://flashalpha.com/docs/lab-api-overview?utm_source=github&utm_medium=readme&utm_campaign=repo-flashalpha-go&utm_content=links)
 - [Examples](https://github.com/FlashAlpha-lab/flashalpha-examples) — runnable tutorials
 - [GEX Explained](https://github.com/FlashAlpha-lab/gex-explained) — gamma exposure theory and code
 - [TradingView GEX by FlashAlpha](https://github.com/FlashAlpha-lab/tradingview-gex-flashalpha) - call wall, put wall, gamma flip and max pain on a live candlestick chart
@@ -621,14 +745,14 @@ MIT. See [LICENSE](LICENSE).
 
 ## What the paid tiers unlock
 
-The free tier covers single-expiry GEX on equities, key levels, the BSM Greeks/IV
-calculator and stock quotes. Paid tiers add:
+A Free key covers single-expiry GEX on stocks such as AAPL. It also covers key levels,
+the BSM Greeks/IV calculator and stock quotes. Paid tiers add:
 
 - **DEX, VEX (vanna) and CHEX (charm) exposure, plus max pain** — from the **Basic tier**
   ($79/mo), with ETF and index symbols.
 - **Full-chain GEX, 0DTE and flow analytics** — from the **Growth tier** ($299/mo).
 - **Point-in-time replay since 2017, SVI vol surfaces, VRP analytics, higher-order Greeks**,
-  uncached and unlimited — the **Alpha tier** ($1,499/mo). FlashAlpha is one of the only
+  unlimited — the **Alpha tier** ($1,499/mo). FlashAlpha is one of the only
   public APIs publishing aggregate vanna and charm exposure across the full universe, with
   no look-ahead and no training-serving skew.
 
