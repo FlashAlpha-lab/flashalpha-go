@@ -267,7 +267,7 @@ if d := snapshot.DataAsOf; d != nil {
     if d.OiFeed != nil {
         fmt.Println(*d.OiFeed) // "2026-08-24T20:00:00.000Z"  prior session's close
     }
-    fmt.Println(d.Node) // "fa2"
+    fmt.Println(d.Node) // "api-1"
 }
 fmt.Println(snapshot.EndpointVersion) // "2026.08.25"
 ```
@@ -613,7 +613,8 @@ fmt.Println(oq)
 
 ## Pricing Parameters
 
-The `Greeks`, `IV`, and `Kelly` endpoints accept parameter structs:
+The `Greeks`, `IV`, and `Kelly` endpoints accept parameter structs. Run these inside
+`main` after the Quick Start:
 
 ```go
 // Greeks
@@ -625,6 +626,10 @@ result, err := client.Greeks(ctx, flashalpha.GreeksParams{
     Type:   "call", // "call" or "put" (default: "call")
     // R and Q are optional *float64 pointers
 })
+if err != nil {
+    log.Fatal(err)
+}
+fmt.Println(result)
 
 // Implied Volatility
 iv, err := client.IV(ctx, flashalpha.IVParams{
@@ -634,6 +639,10 @@ iv, err := client.IV(ctx, flashalpha.IVParams{
     Price:  10.5,  // market price of the option
     Type:   "call",
 })
+if err != nil {
+    log.Fatal(err)
+}
+fmt.Println(iv)
 
 // Kelly Criterion
 kelly, err := client.Kelly(ctx, flashalpha.KellyParams{
@@ -645,6 +654,10 @@ kelly, err := client.Kelly(ctx, flashalpha.KellyParams{
     Mu:      0.08,  // expected annual return of the underlying
     Type:    "call",
 })
+if err != nil {
+    log.Fatal(err)
+}
+fmt.Println(kelly)
 ```
 
 ## Error Handling
