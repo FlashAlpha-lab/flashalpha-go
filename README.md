@@ -745,8 +745,8 @@ MIT. See [LICENSE](LICENSE).
 
 ## What the paid tiers unlock
 
-The free tier covers single-expiry GEX on equities, key levels, the BSM Greeks/IV
-calculator and stock quotes. Paid tiers add:
+A Free key covers single-expiry GEX on stocks such as AAPL. It also covers key levels,
+the BSM Greeks/IV calculator and stock quotes. Paid tiers add:
 
 - **DEX, VEX (vanna) and CHEX (charm) exposure, plus max pain** — from the **Basic tier**
   ($79/mo), with ETF and index symbols.
