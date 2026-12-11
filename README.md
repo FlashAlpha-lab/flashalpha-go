@@ -36,7 +36,7 @@ func main() {
     client := flashalpha.NewClient("YOUR_API_KEY") // Get a free key at flashalpha.com
     ctx := context.Background()
 
-    // A Free key covers single stocks, one expiry per call.
+    // A Free key covers stocks such as AAPL, with one later expiry per GEX call.
     // Pick the first AAPL expiry after today (a same-day expiry needs Growth).
     today := time.Now().UTC().Format("2006-01-02")
     chain, err := client.OptionsTyped(ctx, "AAPL")
@@ -58,8 +58,9 @@ func main() {
     if gex.NetGex != nil {
         fmt.Printf("Net GEX: %.0f\n", *gex.NetGex)
     }
-    // GammaFlip is nil unless GammaFlipStatus is "available".
-    if gex.GammaFlip != nil {
+    // Use GammaFlip as a level only when GammaFlipStatus is "available".
+    // Any other status means the level is unverified or missing.
+    if s := gex.GammaFlipStatus; s != nil && *s == "available" && gex.GammaFlip != nil {
         fmt.Printf("Gamma flip: %.2f\n", *gex.GammaFlip)
     }
 }
@@ -124,7 +125,7 @@ func main() {
 
 `GexTyped` decodes these fields into `GexResponse` (`NetGex`, `GammaFlip`, `Strikes` and so on). `Gex` returns the same JSON as a `map[string]interface{}`.
 
-More calls:
+More calls. Run these inside `main` after the Quick Start:
 
 ```go
 // 0DTE analytics (Growth+)
@@ -254,12 +255,21 @@ return a bare JSON array - see the note at the end of this section.
 
 ```go
 // GEX across all expiries needs Growth. ETFs such as SPY need Basic or higher.
-gex, err := client.GexTyped(ctx, "SPY")
+snapshot, err := client.GexTyped(ctx, "SPY")
+if err != nil {
+    log.Fatal(err)
+}
 
-*gex.DataAsOf.EquityOptionsFeed // "2026-08-25T18:48:58.204Z"
-*gex.DataAsOf.OiFeed            // "2026-08-24T20:00:00.000Z"  prior session's close
-gex.DataAsOf.Node               // "fa2"
-gex.EndpointVersion             // "2026.08.25"
+if d := snapshot.DataAsOf; d != nil {
+    if d.EquityOptionsFeed != nil {
+        fmt.Println(*d.EquityOptionsFeed) // "2026-08-25T18:48:58.204Z"
+    }
+    if d.OiFeed != nil {
+        fmt.Println(*d.OiFeed) // "2026-08-24T20:00:00.000Z"  prior session's close
+    }
+    fmt.Println(d.Node) // "fa2"
+}
+fmt.Println(snapshot.EndpointVersion) // "2026.08.25"
 ```
 
 Every response type embeds `ResponseEnvelope`, so `DataAsOf` and `EndpointVersion` are
@@ -317,7 +327,6 @@ signals**, **earnings analytics**, and multi-leg **structure** pricing:
 // Strategy signal — one typed decision envelope (StrategyDecisionResponse)
 // shared by all 10 strategy endpoints. Vol carry requires Alpha+.
 sig, err := client.StrategyVolCarry(ctx, "SPY",
-    flashalpha.WithStrategyExpiry("2026-06-19"),
     flashalpha.WithStrategyMinCredit(0.50),
 )
 if err != nil {
@@ -558,32 +567,48 @@ Use the `=F` suffix - bare `ES`/`NQ` are equities, not futures. In raw REST path
 
 ## Functional Options
 
-Optional parameters use the functional options pattern:
+Optional parameters use the functional options pattern. Run these inside `main`
+after the Quick Start, which sets `expiry`:
 
 ```go
 // Gex with expiration filter and minimum open interest.
-// ETFs such as SPY need Basic or higher.
-gex, err := client.Gex(ctx, "SPY",
-    flashalpha.WithExpiration("2025-12-19"),
+rawGex, err := client.Gex(ctx, "AAPL",
+    flashalpha.WithExpiration(expiry),
     flashalpha.WithMinOI(500),
 )
+if err != nil {
+    log.Fatal(err)
+}
+fmt.Println(rawGex)
 
-// Delta exposure filtered to one expiry
-dex, err := client.Dex(ctx, "QQQ",
-    flashalpha.WithDexExpiration("2025-12-19"),
+// Delta exposure filtered to one expiry (Basic+)
+dex, err := client.Dex(ctx, "AAPL",
+    flashalpha.WithDexExpiration(expiry),
 )
+if err != nil {
+    log.Fatal(err)
+}
+fmt.Println(dex)
 
 // 0DTE analytics with custom strike range (Growth+)
 dte, err := client.ZeroDte(ctx, "SPY",
     flashalpha.WithStrikeRange(0.05),
 )
+if err != nil {
+    log.Fatal(err)
+}
+fmt.Println(dte)
 
 // Option quote filtered by expiry, strike, and type (Growth+)
-oq, err := client.OptionQuote(ctx, "SPY",
-    flashalpha.WithOptionExpiry("2025-12-19"),
-    flashalpha.WithStrike(450.0),
+oq, err := client.OptionQuote(ctx, "AAPL",
+    flashalpha.WithOptionExpiry(expiry),
+    flashalpha.WithStrike(250.0),
     flashalpha.WithOptionType("call"),
 )
+if err != nil {
+    log.Fatal(err)
+}
+fmt.Println(oq)
 ```
 
 ## Pricing Parameters
@@ -625,10 +650,10 @@ kelly, err := client.Kelly(ctx, flashalpha.KellyParams{
 ## Error Handling
 
 All errors implement the `error` interface. Use type assertions to access
-structured error data:
+structured error data. Run this inside `main` after the Quick Start:
 
 ```go
-result, err := client.Gex(ctx, "SPY") // GEX across all expiries needs Growth
+_, err = client.Gex(ctx, "SPY") // GEX across all expiries needs Growth
 if err != nil {
     switch e := err.(type) {
     case *flashalpha.AuthenticationError:
