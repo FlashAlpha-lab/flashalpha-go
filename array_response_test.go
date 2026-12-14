@@ -346,3 +346,30 @@ func TestOptionQuoteWithMetadataReturnsTypedErrors(t *testing.T) {
 		t.Errorf("err = %v, want *RateLimitError with RetryAfter 30", err)
 	}
 }
+
+// Below the Alpha plan the API withholds svi_vol and sends svi_vol_gated as a
+// string. A *bool field failed the whole decode on every such row.
+func TestOptionQuoteTypedDecodesAGatedSviVol(t *testing.T) {
+	client, _ := stubServer(t, stubResponse{body: `[{"type":"C","strike":590,"svi_vol":null,` +
+		`"svi_vol_gated":"requires_alpha_tier"},{"type":"P","strike":595,"svi_vol":0.182,"svi_vol_gated":null}]`})
+
+	quotes, err := client.OptionQuoteTyped(context.Background(), "SPY")
+	if err != nil {
+		t.Fatalf("OptionQuoteTyped: %v", err)
+	}
+	if len(quotes) != 2 {
+		t.Fatalf("got %d quotes, want 2", len(quotes))
+	}
+	if got := deref(quotes[0].SviVolGated); got != "requires_alpha_tier" {
+		t.Errorf("quotes[0].SviVolGated = %q, want requires_alpha_tier", got)
+	}
+	if quotes[0].SviVol != nil {
+		t.Errorf("quotes[0].SviVol = %v, want nil", *quotes[0].SviVol)
+	}
+	if quotes[1].SviVolGated != nil {
+		t.Errorf("quotes[1].SviVolGated = %q, want nil", *quotes[1].SviVolGated)
+	}
+	if quotes[1].SviVol == nil || *quotes[1].SviVol != 0.182 {
+		t.Errorf("quotes[1].SviVol = %v, want 0.182", quotes[1].SviVol)
+	}
+}

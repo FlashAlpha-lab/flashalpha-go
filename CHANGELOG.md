@@ -12,6 +12,10 @@ All notable changes to `flashalpha-go` are documented here. This project follows
   an empty map with no error. `OptionQuoteTyped` then turned that empty map into a single
   zero-valued quote. It now decodes the raw body and returns every row.
 - `/historical/optionquote/{ticker}` had the same problem and gets the same fix.
+- **`OptionQuote.SviVolGated` is now `*string`.** The API sends a string here, such as
+  `"requires_alpha_tier"` below the Alpha plan, and the `*bool` field failed the whole
+  decode whenever a row was gated, which is the normal case on the Growth plan. Code that
+  read the field as a bool no longer compiles; it never received a value from the API.
 
 ### Added
 - **`OptionQuoteWithMetadata`** returns the quotes and a `ResponseEnvelope`. For an array
