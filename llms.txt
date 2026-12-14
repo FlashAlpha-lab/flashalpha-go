@@ -9,7 +9,7 @@ This SDK gives Go applications and AI agents direct access to that data. Every e
 - **Install:** `go get github.com/FlashAlpha-lab/flashalpha-go` (Go 1.21+, no external deps)
 - **Sister SDK for replay:** `go get github.com/FlashAlpha-lab/flashalpha-historical-go` — same shape, point-in-time `at=` parameter
 - **Sign up & API keys:** [https://flashalpha.com](https://flashalpha.com)
-- **Interactive playground:** [https://lab.flashalpha.com/swagger](https://lab.flashalpha.com/swagger)
+- **Interactive playground:** [https://flashalpha.com/docs/playground](https://flashalpha.com/docs/playground)
 
 ## sell-window: should you sell options today?
 
@@ -82,5 +82,5 @@ Get a key at [https://flashalpha.com](https://flashalpha.com).
 
 - [README](README.md) — full method tables, examples, error types
 - [API reference (docs/api.md)](docs/api.md)
-- [Interactive Swagger playground](https://lab.flashalpha.com/swagger)
+- [Interactive API playground](https://flashalpha.com/docs/playground)
 - [FlashAlpha docs](https://flashalpha.com/docs)

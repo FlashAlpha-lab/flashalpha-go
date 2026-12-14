@@ -15,7 +15,7 @@ const envelopeBody = `{
   "net_gex": 1234.5,
   "endpoint_version": "2026.08.25",
   "data_as_of": {
-    "node": "fa2",
+    "node": "api-1",
     "equity_feed": "2026-08-25T18:48:58.204Z",
     "equity_options_feed": "2026-08-25T18:48:57.900Z",
     "index_feed": null,
@@ -46,8 +46,8 @@ func TestEnvelopeFlattensThroughEmbedding(t *testing.T) {
 	if gex.DataAsOf == nil {
 		t.Fatal("data_as_of is nil; embedding did not flatten")
 	}
-	if gex.DataAsOf.Node != "fa2" {
-		t.Errorf("node = %q, want fa2", gex.DataAsOf.Node)
+	if gex.DataAsOf.Node != "api-1" {
+		t.Errorf("node = %q, want api-1", gex.DataAsOf.Node)
 	}
 	if got := deref(gex.DataAsOf.EquityOptionsFeed); got != "2026-08-25T18:48:57.900Z" {
 		t.Errorf("equity_options_feed = %q", got)

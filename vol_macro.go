@@ -308,7 +308,7 @@ func WithUniverseLimit(limit int) UniverseOption {
 }
 
 // Universe returns the curated tier-1 / tier-2 symbol directory the screener
-// loop keeps pre-warmed. Public — no auth required. Optional: WithUniverseSort,
+// covers. Public — no auth required. Optional: WithUniverseSort,
 // WithUniverseLimit.
 func (c *Client) Universe(ctx context.Context, opts ...UniverseOption) (map[string]interface{}, error) {
 	cfg := &universeConfig{}
