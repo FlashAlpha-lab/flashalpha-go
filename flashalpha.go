@@ -11,6 +11,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -49,6 +50,17 @@ func NewClientWithURL(apiKey, baseURL string) *Client {
 // ── internal ─────────────────────────────────────────────────────────────────
 
 func (c *Client) get(ctx context.Context, path string, params url.Values) (map[string]interface{}, error) {
+	raw, _, err := c.getRaw(ctx, path, params)
+	if err != nil {
+		return nil, err
+	}
+	return decodeObject(raw)
+}
+
+// getRaw is get without the decoding step. It returns the body as received and the
+// response headers, because an endpoint that returns a JSON array sends its envelope in
+// headers.
+func (c *Client) getRaw(ctx context.Context, path string, params url.Values) (json.RawMessage, http.Header, error) {
 	rawURL := c.baseURL + path
 	if len(params) > 0 {
 		rawURL += "?" + params.Encode()
@@ -56,18 +68,18 @@ func (c *Client) get(ctx context.Context, path string, params url.Values) (map[s
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
-		return nil, fmt.Errorf("flashalpha: build request: %w", err)
+		return nil, nil, fmt.Errorf("flashalpha: build request: %w", err)
 	}
 	req.Header.Set("X-Api-Key", c.apiKey)
 	req.Header.Set("Accept", "application/json")
 
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("flashalpha: request: %w", err)
+		return nil, nil, fmt.Errorf("flashalpha: request: %w", err)
 	}
 	defer resp.Body.Close()
 
-	return c.handle(resp)
+	return c.handleRaw(resp)
 }
 
 func (c *Client) post(ctx context.Context, path string, body interface{}) (map[string]interface{}, error) {
@@ -101,21 +113,47 @@ func (c *Client) post(ctx context.Context, path string, body interface{}) (map[s
 }
 
 func (c *Client) handle(resp *http.Response) (map[string]interface{}, error) {
+	raw, _, err := c.handleRaw(resp)
+	if err != nil {
+		return nil, err
+	}
+	return decodeObject(raw)
+}
+
+// decodeObject decodes a successful body into a map. A JSON array returns
+// ErrArrayResponse instead of an empty map, so a caller never mistakes rows it could
+// not see for an empty result. Every other body decodes as before.
+func decodeObject(raw json.RawMessage) (map[string]interface{}, error) {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) > 0 && trimmed[0] == '[' {
+		return nil, ErrArrayResponse
+	}
+	var parsed map[string]interface{}
+	if len(trimmed) > 0 {
+		_ = json.Unmarshal(trimmed, &parsed)
+	}
+	if parsed == nil {
+		parsed = make(map[string]interface{})
+	}
+	return parsed, nil
+}
+
+// handleRaw holds the status and error handling for every request. On HTTP 200 it
+// returns the body untouched with the response headers. On any other status it returns
+// the matching error type.
+func (c *Client) handleRaw(resp *http.Response) (json.RawMessage, http.Header, error) {
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return nil, fmt.Errorf("flashalpha: read body: %w", err)
+		return nil, nil, fmt.Errorf("flashalpha: read body: %w", err)
+	}
+
+	if resp.StatusCode == http.StatusOK {
+		return json.RawMessage(body), resp.Header, nil
 	}
 
 	var parsed map[string]interface{}
 	if len(body) > 0 {
 		_ = json.Unmarshal(body, &parsed)
-	}
-
-	if resp.StatusCode == http.StatusOK {
-		if parsed == nil {
-			parsed = make(map[string]interface{})
-		}
-		return parsed, nil
 	}
 
 	msg := extractMessage(parsed, string(body))
@@ -128,7 +166,7 @@ func (c *Client) handle(resp *http.Response) (map[string]interface{}, error) {
 
 	switch resp.StatusCode {
 	case http.StatusUnauthorized:
-		return nil, &AuthenticationError{APIError: baseErr}
+		return nil, nil, &AuthenticationError{APIError: baseErr}
 	case http.StatusForbidden:
 		te := &TierRestrictedError{APIError: baseErr}
 		if parsed != nil {
@@ -139,9 +177,9 @@ func (c *Client) handle(resp *http.Response) (map[string]interface{}, error) {
 				te.RequiredPlan = v
 			}
 		}
-		return nil, te
+		return nil, nil, te
 	case http.StatusNotFound:
-		return nil, &NotFoundError{APIError: baseErr}
+		return nil, nil, &NotFoundError{APIError: baseErr}
 	case http.StatusTooManyRequests:
 		re := &RateLimitError{APIError: baseErr}
 		if ra := resp.Header.Get("Retry-After"); ra != "" {
@@ -149,12 +187,12 @@ func (c *Client) handle(resp *http.Response) (map[string]interface{}, error) {
 				re.RetryAfter = n
 			}
 		}
-		return nil, re
+		return nil, nil, re
 	default:
 		if resp.StatusCode >= 500 {
-			return nil, &ServerError{APIError: baseErr}
+			return nil, nil, &ServerError{APIError: baseErr}
 		}
-		return nil, baseErr
+		return nil, nil, baseErr
 	}
 }
 
@@ -442,7 +480,20 @@ func (c *Client) StockQuote(ctx context.Context, ticker string) (map[string]inte
 
 // OptionQuote returns option quotes with greeks for the given ticker.
 // Requires Growth+ plan. Optional: WithOptionExpiry, WithStrike, WithOptionType.
+//
+// With all three options set the API returns one contract as an object, which this
+// method returns as a map. With fewer it returns a JSON array of contracts, which a map
+// cannot hold, so this method returns an error wrapping ErrArrayResponse. Use
+// OptionQuoteTyped or OptionQuoteWithMetadata to get the rows in every case.
 func (c *Client) OptionQuote(ctx context.Context, ticker string, opts ...OptionQuoteOption) (map[string]interface{}, error) {
+	out, err := c.get(ctx, "/optionquote/"+seg(ticker), optionQuoteParams(opts))
+	if errors.Is(err, ErrArrayResponse) {
+		return nil, fmt.Errorf("%w; use OptionQuoteTyped or OptionQuoteWithMetadata to get the rows", err)
+	}
+	return out, err
+}
+
+func optionQuoteParams(opts []OptionQuoteOption) url.Values {
 	cfg := &optionQuoteConfig{}
 	for _, o := range opts {
 		o(cfg)
@@ -457,7 +508,7 @@ func (c *Client) OptionQuote(ctx context.Context, ticker string, opts ...OptionQ
 	if cfg.typ != "" {
 		params.Set("type", cfg.typ)
 	}
-	return c.get(ctx, "/optionquote/"+seg(ticker), params)
+	return params
 }
 
 // StockSummary returns a comprehensive stock summary (price, vol, exposure, macro).
@@ -487,7 +538,20 @@ func (c *Client) HistoricalStockQuote(ctx context.Context, ticker, date string, 
 // HistoricalOptionQuote returns historical option quotes (minute-by-minute).
 // date must be in YYYY-MM-DD format. Optional: WithHistTime, WithHistExpiry,
 // WithHistStrike, WithHistType.
+//
+// With expiry, strike and type all set the API returns one contract as an object, which
+// this method returns as a map. With fewer it returns a JSON array of contracts, which a
+// map cannot hold, so this method returns an error wrapping ErrArrayResponse. Use
+// HistoricalOptionQuoteTyped to get the rows in every case.
 func (c *Client) HistoricalOptionQuote(ctx context.Context, ticker, date string, opts ...HistOptOption) (map[string]interface{}, error) {
+	out, err := c.get(ctx, "/historical/optionquote/"+seg(ticker), histOptionQuoteParams(date, opts))
+	if errors.Is(err, ErrArrayResponse) {
+		return nil, fmt.Errorf("%w; use HistoricalOptionQuoteTyped to get the rows", err)
+	}
+	return out, err
+}
+
+func histOptionQuoteParams(date string, opts []HistOptOption) url.Values {
 	cfg := &histOptConfig{}
 	for _, o := range opts {
 		o(cfg)
@@ -506,7 +570,7 @@ func (c *Client) HistoricalOptionQuote(ctx context.Context, ticker, date string,
 	if cfg.typ != "" {
 		params.Set("type", cfg.typ)
 	}
-	return c.get(ctx, "/historical/optionquote/"+seg(ticker), params)
+	return params
 }
 
 // ── Pricing & Sizing ──────────────────────────────────────────────────────────

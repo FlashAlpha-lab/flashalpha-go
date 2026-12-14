@@ -3,6 +3,30 @@
 All notable changes to `flashalpha-go` are documented here. This project follows
 [Keep a Changelog](https://keepachangelog.com/) and [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- **Option quote chains no longer come back empty.** `GET /optionquote/{ticker}` returns a
+  bare JSON array unless `expiry`, `strike` and `type` are all set. The client decoded every
+  body into `map[string]interface{}` and dropped the decode error, so an array came back as
+  an empty map with no error. `OptionQuoteTyped` then turned that empty map into a single
+  zero-valued quote. It now decodes the raw body and returns every row.
+- `/historical/optionquote/{ticker}` had the same problem and gets the same fix.
+
+### Added
+- **`OptionQuoteWithMetadata`** returns the quotes and a `ResponseEnvelope`. For an array
+  response the envelope comes from the `X-Endpoint-Version` and `X-Data-As-Of` headers; for a
+  single contract it comes from the body. A malformed or absent `X-Data-As-Of` header leaves
+  `DataAsOf` nil and does not fail the call.
+- **`HistoricalOptionQuoteTyped`** returns the historical quotes as `[]OptionQuote`.
+- **`ErrArrayResponse`**, returned (wrapped) by a method that returns
+  `map[string]interface{}` when the response body is a JSON array.
+
+### Changed
+- `OptionQuote` and `HistoricalOptionQuote` now return an error wrapping `ErrArrayResponse`
+  for an array response, instead of an empty map with no error. The error names the method
+  that returns the rows. Object responses are unchanged.
+
 ## [1.5.0] - 2026-11-19
 
 ### Added

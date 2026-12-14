@@ -253,8 +253,8 @@ when no contract qualifies. `reasons` carries machine codes.
 
 Every successful JSON-object response carries `data_as_of`, reporting when each upstream
 feed last delivered to the node that answered, plus `endpoint_version` identifying the
-deployment that produced it. That is every method on this client except the handful that
-return a bare JSON array - see the note at the end of this section.
+deployment that produced it. An endpoint that returns a bare JSON array sends the same
+information in response headers instead - see the note at the end of this section.
 
 ```go
 // GEX across all expiries needs Growth. ETFs such as SPY need Basic or higher.
@@ -313,11 +313,39 @@ fields are `*string`, so a feed the node has not seen is `nil` rather than `""`.
 
 ### Bare-array endpoints
 
-A few endpoints return a bare JSON array, which has nowhere to put an envelope in the
-body. The API sends the same information in the `X-Data-As-Of` and `X-Endpoint-Version`
-response headers instead - but this client returns the parsed body only and does not
-surface response headers, so the envelope is **not reachable through those methods**.
-Call the HTTP endpoint directly if you need provenance for one of them.
+`GET /optionquote/{ticker}` returns a bare JSON array unless `expiry`, `strike` and `type`
+are all set. An array has nowhere to put an envelope in the body, so the API sends the same
+information in the `X-Endpoint-Version` and `X-Data-As-Of` response headers instead.
+`OptionQuoteWithMetadata` returns the rows and the envelope together:
+
+```go
+quotes, env, err := client.OptionQuoteWithMetadata(ctx, "SPY")
+if err != nil {
+    log.Fatal(err)
+}
+fmt.Println(len(quotes)) // every contract in the chain
+if env.DataAsOf != nil && env.DataAsOf.EquityOptionsFeed != nil {
+    fmt.Println(*env.DataAsOf.EquityOptionsFeed) // read from the X-Data-As-Of header
+}
+fmt.Println(env.EndpointVersion)
+```
+
+For a single contract the envelope comes from the body, as for every other object
+response. A malformed or absent `X-Data-As-Of` header leaves `env.DataAsOf` nil and does
+not fail the call.
+
+`OptionQuoteTyped` returns the same rows without the envelope, and
+`HistoricalOptionQuoteTyped` does the same for `/historical/optionquote/{ticker}`, which
+also returns an array unless all three filters are set. The untyped `OptionQuote` and
+`HistoricalOptionQuote` return `map[string]interface{}`, which cannot hold an array, so for
+an array response they return an error that wraps `flashalpha.ErrArrayResponse`:
+
+```go
+_, err := client.OptionQuote(ctx, "SPY")
+if errors.Is(err, flashalpha.ErrArrayResponse) {
+    // use OptionQuoteTyped or OptionQuoteWithMetadata for the rows
+}
+```
 
 Full reference: [flashalpha.com/docs/lab-api-overview#response-envelope](https://flashalpha.com/docs/lab-api-overview?utm_source=github&utm_medium=readme&utm_campaign=repo-flashalpha-go&utm_content=data-as-of#response-envelope) and the
 methodology whitepaper at [flashalpha.com/methodology#freshness-reporting](https://flashalpha.com/methodology?utm_source=github&utm_medium=readme&utm_campaign=repo-flashalpha-go&utm_content=data-as-of#freshness-reporting).
