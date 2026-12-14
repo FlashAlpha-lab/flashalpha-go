@@ -49,6 +49,9 @@ func main() {
             expiry = e.Expiration
         }
     }
+    if expiry == "" {
+        log.Fatal("no AAPL expiry after today")
+    }
 
     // Gamma exposure by strike for that expiry
     gex, err := client.GexTyped(ctx, "AAPL", flashalpha.WithExpiration(expiry))

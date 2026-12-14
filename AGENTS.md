@@ -176,6 +176,6 @@ Error types: `*AuthenticationError` (401), `*TierRestrictedError` (403), `*NotFo
 ## Links
 
 - API keys, signup, pricing: [flashalpha.com](https://flashalpha.com)
-- Interactive playground: [lab.flashalpha.com/swagger](https://lab.flashalpha.com/swagger)
+- Interactive playground: [flashalpha.com/docs/playground](https://flashalpha.com/docs/playground)
 - Full README and method tables: [README.md](README.md)
 - API reference: [docs/api.md](docs/api.md)
