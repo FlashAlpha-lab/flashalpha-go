@@ -121,19 +121,35 @@ func main() {
     client := flashalpha.NewClient(os.Getenv("FLASHALPHA_API_KEY"))
     ctx := context.Background()
 
-    // Net dealer Greeks, gamma flip, hedging estimate, 0DTE attribution.
+    // Key levels for a stock. Works on a Free API key.
+    resp, err := client.LevelsTyped(ctx, "AAPL")
+    if err != nil {
+        log.Fatal(err)
+    }
+    lv := resp.Levels
+    if lv == nil {
+        log.Fatal("no levels in the response")
+    }
+    if lv.CallWall != nil && lv.PutWall != nil {
+        fmt.Printf("call wall: %v, put wall: %v\n", *lv.CallWall, *lv.PutWall)
+    }
+
+    // Use GammaFlip as a level only when its status is "available". With any other
+    // status it is nil or an unverified number, so a nil check is not enough.
+    if lv.GammaFlip != nil && lv.GammaFlipStatus != nil && *lv.GammaFlipStatus == "available" {
+        fmt.Printf("gamma flip: %v\n", *lv.GammaFlip)
+    }
+
+    // Net dealer Greeks, regime and hedging estimate for an ETF (Growth).
     summary, err := client.ExposureSummary(ctx, "SPY")
     if err != nil {
         log.Fatal(err)
     }
-
-    fmt.Printf("regime: %v, gamma_flip: %v, net_gex: %v\n",
-        summary["regime"],
-        summary["gamma_flip"],
-        summary["exposures"].(map[string]interface{})["net_gex"],
-    )
+    fmt.Println("regime:", summary["regime"])
 }
 ```
+
+A Free key covers stocks such as AAPL. ETFs and indexes (SPY, QQQ, SPX) need Basic or higher. The plan for every method is in [llms.txt](llms.txt) under "Plans".
 
 ## Typed response models
 
