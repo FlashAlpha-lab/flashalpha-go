@@ -5,13 +5,13 @@ package flashalpha
 // Live option quote with full BSM + extended greeks, plus optional SVI-fitted
 // vol from the surface. The endpoint accepts up to three filters (expiry,
 // strike, type); when all three are supplied the response is a single
-// OptionQuote object, otherwise it's a slice. Use OptionQuoteListResponse
-// to decode the list shape.
+// OptionQuote object, otherwise it's a JSON array. OptionQuoteTyped and
+// OptionQuoteWithMetadata decode both shapes into a slice.
 //
 // Wire format quirks (these match the live API exactly):
 //   - bidSize / askSize / lastUpdate are camelCase on the wire.
-//   - svi_vol is nullable and gated — when svi_vol_gated=true the fitted
-//     vol is suppressed (insufficient surface coverage).
+//   - svi_vol is nullable. When it is withheld, svi_vol_gated is a string
+//     that says why, for example "requires_alpha_tier" below the Alpha plan.
 //   - underlying is an optional echo of the parent ticker — present when
 //     the request was made with a single quote shape, absent otherwise.
 //
@@ -59,11 +59,13 @@ type OptionQuote struct {
 	// Charm is the time-decay-of-delta greek d²V / dSpot dT.
 	Charm *float64 `json:"charm"`
 	// SviVol is the SVI-fitted IV from the surface (annualised %, nullable).
-	// When SviVolGated=true, this is suppressed regardless.
+	// It is nil when SviVolGated is set.
 	SviVol *float64 `json:"svi_vol"`
-	// SviVolGated is true when surface coverage is insufficient and SviVol
-	// has been gated off.
-	SviVolGated *bool `json:"svi_vol_gated"`
+	// SviVolGated says why SviVol was withheld, for example
+	// "requires_alpha_tier" when the plan is below Alpha, or "backtest_mode"
+	// on historical quotes. It is nil when SviVol is not withheld. The API
+	// sends a string here, so a *bool could not decode a gated row.
+	SviVolGated *string `json:"svi_vol_gated"`
 	// OpenInterest is the open interest at this contract.
 	OpenInterest *int `json:"open_interest"`
 	// Volume is the trading volume at this contract.

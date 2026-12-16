@@ -1,5 +1,11 @@
 package flashalpha
 
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+)
+
 // DataAsOf reports when each upstream feed last delivered to the node that served
 // the response.
 //
@@ -55,10 +61,44 @@ type DataAsOf struct {
 //
 // Endpoints that return a bare JSON array cannot carry an envelope in the body and
 // send the same information in the X-Data-As-Of and X-Endpoint-Version response
-// headers instead.
+// headers instead. The *WithMetadata accessors read those headers and return the
+// result as a ResponseEnvelope next to the rows.
 type ResponseEnvelope struct {
 	// EndpointVersion identifies the deployment that produced this response.
 	EndpointVersion string `json:"endpoint_version,omitempty"`
 	// DataAsOf is the per-feed freshness of the data behind this response.
 	DataAsOf *DataAsOf `json:"data_as_of,omitempty"`
+}
+
+// envelopeFrom builds the envelope for a response whose body may be an array. It starts
+// from the X-Endpoint-Version and X-Data-As-Of headers, then takes any envelope fields
+// an object body carries, since the API puts the envelope in the body for objects and
+// in the headers for arrays.
+//
+// A malformed or absent X-Data-As-Of leaves DataAsOf nil and does not fail the call.
+// Provenance describes the response; losing it should not turn good rows into an error.
+func envelopeFrom(h http.Header, body []byte) ResponseEnvelope {
+	env := ResponseEnvelope{EndpointVersion: h.Get("X-Endpoint-Version")}
+	if raw := h.Get("X-Data-As-Of"); raw != "" {
+		var d DataAsOf
+		if err := json.Unmarshal([]byte(raw), &d); err == nil {
+			env.DataAsOf = &d
+		}
+	}
+
+	trimmed := bytes.TrimSpace(body)
+	if len(trimmed) == 0 || trimmed[0] != '{' {
+		return env
+	}
+	var inBody ResponseEnvelope
+	if err := json.Unmarshal(trimmed, &inBody); err != nil {
+		return env
+	}
+	if inBody.EndpointVersion != "" {
+		env.EndpointVersion = inBody.EndpointVersion
+	}
+	if inBody.DataAsOf != nil {
+		env.DataAsOf = inBody.DataAsOf
+	}
+	return env
 }

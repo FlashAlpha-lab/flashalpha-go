@@ -3,14 +3,18 @@ package flashalpha
 // Strongly-typed wrapper methods for the existing map-returning client
 // endpoints. Each `*Typed` method delegates to the canonical untyped method
 // (preserving identical request semantics) and decodes the response into
-// the appropriate typed struct from this package.
+// the appropriate typed struct from this package. The option quote methods
+// are the exception: they build the same request but read the raw body,
+// because that endpoint can return a JSON array, which a map cannot hold.
 //
 // The original untyped methods continue to return map[string]interface{}
 // unchanged — adding these wrappers is purely additive.
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 )
 
@@ -247,39 +251,82 @@ func (c *Client) ChexTyped(ctx context.Context, symbol string, opts ...ChexOptio
 	return out, nil
 }
 
-// OptionQuoteTyped is the strongly-typed variant of OptionQuote. The
-// original OptionQuote continues to return map[string]interface{} unchanged.
+// OptionQuoteTyped is the strongly-typed variant of OptionQuote.
 //
-// The endpoint returns either a single object (when expiry, strike, and
-// type are all supplied) or an array of quotes. To preserve a single typed
-// shape, this wrapper always returns a slice of OptionQuote — single-object
-// responses are wrapped into a 1-element slice. Inspect the underlying
-// shape via OptionQuote(...) when you need to distinguish.
+// The endpoint returns a single object when expiry, strike and type are all
+// supplied, and an array of quotes otherwise. This method always returns a
+// slice: a single object comes back as a 1-element slice. Use
+// OptionQuoteWithMetadata to also get the response envelope.
 func (c *Client) OptionQuoteTyped(ctx context.Context, ticker string, opts ...OptionQuoteOption) ([]OptionQuote, error) {
-	raw, err := c.OptionQuote(ctx, ticker, opts...)
+	quotes, _, err := c.OptionQuoteWithMetadata(ctx, ticker, opts...)
+	return quotes, err
+}
+
+// OptionQuoteWithMetadata is OptionQuoteTyped plus the response envelope.
+//
+// An array body has nowhere to carry endpoint_version and data_as_of, so for
+// those responses the API sends them in the X-Endpoint-Version and
+// X-Data-As-Of headers. This method reads them from the headers for an array
+// and from the body for a single object. A malformed or absent X-Data-As-Of
+// header leaves DataAsOf nil and does not fail the call.
+func (c *Client) OptionQuoteWithMetadata(ctx context.Context, ticker string, opts ...OptionQuoteOption) ([]OptionQuote, ResponseEnvelope, error) {
+	raw, hdr, err := c.getRaw(ctx, "/optionquote/"+seg(ticker), optionQuoteParams(opts))
+	if err != nil {
+		return nil, ResponseEnvelope{}, err
+	}
+	env := envelopeFrom(hdr, raw)
+	quotes, err := decodeOptionQuotes(raw)
+	if err != nil {
+		return nil, env, err
+	}
+	return quotes, env, nil
+}
+
+// HistoricalOptionQuoteTyped is the strongly-typed variant of
+// HistoricalOptionQuote. Like OptionQuoteTyped it always returns a slice: an
+// array body returns every row and a single object comes back as a 1-element
+// slice.
+func (c *Client) HistoricalOptionQuoteTyped(ctx context.Context, ticker, date string, opts ...HistOptOption) ([]OptionQuote, error) {
+	raw, _, err := c.getRaw(ctx, "/historical/optionquote/"+seg(ticker), histOptionQuoteParams(date, opts))
 	if err != nil {
 		return nil, err
 	}
-	// The /optionquote endpoint may return either a list or a single
-	// object. The map[string]interface{} return type from the unwrapped
-	// method already discards the outer-array shape, so re-marshal the
-	// raw payload and try both shapes.
-	if quotes, ok := raw["quotes"]; ok {
-		// Shape: { "quotes": [ ... ] } — some servers wrap.
-		buf, mErr := json.Marshal(quotes)
-		if mErr != nil {
-			return nil, fmt.Errorf("flashalpha: re-encode option quote: %w", mErr)
-		}
+	return decodeOptionQuotes(raw)
+}
+
+// decodeOptionQuotes decodes an option quote body in each shape the API
+// sends: a JSON array of quotes, one quote object, or an object that holds
+// the list under "quotes". It reads the raw body, because a decode through
+// map[string]interface{} cannot hold an array and used to turn a whole chain
+// into one zero-valued quote.
+func decodeOptionQuotes(raw json.RawMessage) ([]OptionQuote, error) {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) > 0 && trimmed[0] == '[' {
 		var out []OptionQuote
-		if err := json.Unmarshal(buf, &out); err != nil {
-			return nil, fmt.Errorf("flashalpha: decode option quote: %w", err)
+		if err := json.Unmarshal(trimmed, &out); err != nil {
+			return nil, fmt.Errorf("flashalpha: decode option quotes: %w", err)
 		}
 		return out, nil
 	}
-	// Single-object shape — decode as one OptionQuote and wrap.
-	single := OptionQuote{}
-	if err := decodeTyped("option quote", raw, &single); err != nil {
-		return nil, err
+
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(trimmed, &fields); err != nil {
+		return nil, fmt.Errorf("flashalpha: decode option quote: %w", err)
+	}
+	if fields == nil {
+		return nil, errors.New("flashalpha: decode option quote: response body is null")
+	}
+	if list, ok := fields["quotes"]; ok {
+		var out []OptionQuote
+		if err := json.Unmarshal(list, &out); err != nil {
+			return nil, fmt.Errorf("flashalpha: decode option quotes: %w", err)
+		}
+		return out, nil
+	}
+
+	var single OptionQuote
+	if err := json.Unmarshal(trimmed, &single); err != nil {
+		return nil, fmt.Errorf("flashalpha: decode option quote: %w", err)
 	}
 	return []OptionQuote{single}, nil
 }

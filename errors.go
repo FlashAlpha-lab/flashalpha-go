@@ -1,6 +1,14 @@
 package flashalpha
 
-import "fmt"
+import (
+	"errors"
+	"fmt"
+)
+
+// ErrArrayResponse is returned, wrapped, by a method that returns
+// map[string]interface{} when the API answers with a JSON array, which a map
+// cannot hold. The typed accessor for the same endpoint returns the rows.
+var ErrArrayResponse = errors.New("flashalpha: response body is a JSON array, which a map cannot hold")
 
 // APIError is the base error type returned by the FlashAlpha API client.
 // It carries the HTTP status code, a human-readable message, and the raw
