@@ -7,7 +7,7 @@ package flashalpha
 //
 // Both return typed responses that share GammaContextMetadata. Both require Growth+.
 // Other symbols return 422 unsupported_symbol. Replay either one at a past minute with
-// flashalpha-historical-go (Alpha+).
+// flashalpha-historical-go (Growth+: the last 12 months on Growth, the full archive on Alpha).
 
 import (
 	"context"
