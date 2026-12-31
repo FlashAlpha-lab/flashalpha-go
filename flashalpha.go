@@ -728,7 +728,7 @@ func WithMaxPainExpiration(exp string) MaxPainOption {
 
 // MaxPain returns max pain analysis with dealer alignment, pain curve, OI
 // breakdown, expected move, pin probability, and multi-expiry calendar.
-// Requires Growth+ plan.
+// Requires Basic+ plan.
 func (c *Client) MaxPain(ctx context.Context, symbol string, opts ...MaxPainOption) (map[string]interface{}, error) {
 	cfg := &maxPainConfig{}
 	for _, o := range opts {

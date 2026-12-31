@@ -17,7 +17,7 @@ import (
 )
 
 // version is the flashalpha-go release this command ships in.
-const version = "1.6.0"
+const version = "1.7.0"
 
 // Exit codes.
 const (
@@ -33,12 +33,16 @@ const keyEnv = "FLASHALPHA_API_KEY"
 var now = time.Now
 
 const usageText = `flashalpha - options analytics from the command line: gamma exposure (GEX),
-key dealer positioning levels (call wall, put wall, gamma flip) and BSM option Greeks.
+key dealer positioning levels (call wall, put wall, gamma flip), BSM option Greeks,
+implied volatility (IV), max pain and your account's daily quota.
 
 Usage:
   flashalpha levels SYMBOL [--json]
   flashalpha gex SYMBOL [--expiration next|YYYY-MM-DD] [--top N] [--json]
   flashalpha greeks --spot S --strike K --dte D --sigma V [--type call|put] [--json]
+  flashalpha iv --spot S --strike K --dte D --price P [--type call|put] [--json]
+  flashalpha account [--json]
+  flashalpha maxpain SYMBOL [--expiration YYYY-MM-DD] [--json]
   flashalpha version
 
 Commands:
@@ -48,9 +52,18 @@ Commands:
            strikes by |net GEX|. --expiration next (the default) picks the first
            listed expiry after today's New York date. Free plan for stocks.
   greeks   Black-Scholes-Merton price and Greeks for one option. Free plan.
+  iv       Black-Scholes-Merton implied volatility from an option price, as a
+           decimal and as a percent. Free plan.
+  account  Your plan, daily request limit, requests used today, requests
+           remaining and when the quota resets. Free plan.
+  maxpain  Max pain strike, distance from spot, put/call open interest ratio,
+           pin probability, dealer alignment with gamma flip, call wall and put
+           wall, and up to 5 expiries. Basic plan.
   version  Print the version.
 
-  --json prints the API response as indented JSON.
+  --json prints the API response as indented JSON. account --json leaves out
+  email and user_id; maxpain --json leaves out signal and the alignment
+  description.
 
 The API key is read from FLASHALPHA_API_KEY:
   export FLASHALPHA_API_KEY=YOUR_API_KEY
@@ -61,10 +74,27 @@ Exit codes: 0 success, 1 API or network error, 2 usage error.
 `
 
 var commandUsage = map[string]string{
-	"levels": "flashalpha levels SYMBOL [--json]",
-	"gex":    "flashalpha gex SYMBOL [--expiration next|YYYY-MM-DD] [--top N] [--json]",
-	"greeks": "flashalpha greeks --spot S --strike K --dte D --sigma V [--type call|put] [--json]",
+	"levels":  "flashalpha levels SYMBOL [--json]",
+	"gex":     "flashalpha gex SYMBOL [--expiration next|YYYY-MM-DD] [--top N] [--json]",
+	"greeks":  "flashalpha greeks --spot S --strike K --dte D --sigma V [--type call|put] [--json]",
+	"iv":      "flashalpha iv --spot S --strike K --dte D --price P [--type call|put] [--json]",
+	"account": "flashalpha account [--json]",
+	"maxpain": "flashalpha maxpain SYMBOL [--expiration YYYY-MM-DD] [--json]",
 }
+
+// maxPainPlan is the plan GET /v1/maxpain/{symbol} needs (Basic or higher). It
+// is shown as the required plan when a 403 body does not name one.
+const maxPainPlan = "Basic"
+
+// futuresPlan is the plan live CME futures data (symbols ending in =F) needs
+// on every endpoint, max pain included.
+const futuresPlan = "Growth"
+
+// maxPainExpiries is the most per-expiry rows maxpain prints.
+const maxPainExpiries = 5
+
+// ivNotFound is printed when the API answers 422 to an IV request.
+const ivNotFound = "the API could not determine IV: the price is outside the arbitrage-free range"
 
 // action is a parsed command, ready to run against the API.
 type action func(ctx context.Context, c *flashalpha.Client, w io.Writer) error
@@ -102,6 +132,12 @@ func run(args []string, getenv func(string) string, newClient func(key string) *
 		act, err = parseGex(rest)
 	case "greeks":
 		act, err = parseGreeks(rest)
+	case "iv":
+		act, err = parseIV(rest)
+	case "account":
+		act, err = parseAccount(rest)
+	case "maxpain":
+		act, err = parseMaxPain(rest)
 	default:
 		fmt.Fprintf(errw, "flashalpha: unknown command %q\n\n%s", cmd, usageText)
 		return exitUsage
@@ -264,6 +300,92 @@ func parseGreeks(args []string) (action, error) {
 	}, nil
 }
 
+func parseIV(args []string) (action, error) {
+	fs := newFlagSet("iv")
+	asJSON := fs.Bool("json", false, "print the API response as JSON")
+	spot := fs.Float64("spot", 0, "underlying price")
+	strike := fs.Float64("strike", 0, "strike price")
+	dte := fs.Float64("dte", 0, "days to expiration")
+	optPrice := fs.Float64("price", 0, "option price (mid)")
+	typ := fs.String("type", "call", "call or put")
+	positional, err := parseArgs(fs, args)
+	if err != nil {
+		return nil, err
+	}
+	if len(positional) > 0 {
+		return nil, fmt.Errorf("unexpected argument %q", positional[0])
+	}
+	set := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
+	for _, p := range []struct {
+		name    string
+		value   float64
+		zeroOK  bool
+		message string
+	}{
+		{"spot", *spot, false, "a number above 0"},
+		{"strike", *strike, false, "a number above 0"},
+		{"dte", *dte, true, "a number of 0 or more"},
+		{"price", *optPrice, false, "a number above 0"},
+	} {
+		if !set[p.name] {
+			return nil, fmt.Errorf("--%s is required", p.name)
+		}
+		bad := math.IsNaN(p.value) || math.IsInf(p.value, 0) || p.value < 0 || (p.value == 0 && !p.zeroOK)
+		if bad {
+			return nil, fmt.Errorf("--%s must be %s", p.name, p.message)
+		}
+	}
+	t := strings.ToLower(strings.TrimSpace(*typ))
+	if t != "call" && t != "put" {
+		return nil, fmt.Errorf("--type must be call or put, got %q", *typ)
+	}
+	params := flashalpha.IVParams{Spot: *spot, Strike: *strike, DTE: *dte, Price: *optPrice, Type: t}
+	return func(ctx context.Context, c *flashalpha.Client, w io.Writer) error {
+		return runIV(ctx, c, w, params, *asJSON)
+	}, nil
+}
+
+func parseAccount(args []string) (action, error) {
+	fs := newFlagSet("account")
+	asJSON := fs.Bool("json", false, "print the API response as JSON, without email and user_id")
+	positional, err := parseArgs(fs, args)
+	if err != nil {
+		return nil, err
+	}
+	if len(positional) > 0 {
+		return nil, fmt.Errorf("unexpected argument %q", positional[0])
+	}
+	return func(ctx context.Context, c *flashalpha.Client, w io.Writer) error {
+		return runAccount(ctx, c, w, *asJSON)
+	}, nil
+}
+
+func parseMaxPain(args []string) (action, error) {
+	fs := newFlagSet("maxpain")
+	asJSON := fs.Bool("json", false, "print the API response as JSON, without signal and the alignment description")
+	expiration := fs.String("expiration", "", "one expiry as YYYY-MM-DD; omit for the full chain")
+	positional, err := parseArgs(fs, args)
+	if err != nil {
+		return nil, err
+	}
+	sym, err := oneSymbol(positional)
+	if err != nil {
+		return nil, err
+	}
+	exp := strings.TrimSpace(*expiration)
+	set := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
+	if set["expiration"] {
+		if _, err := time.Parse("2006-01-02", exp); err != nil {
+			return nil, fmt.Errorf("--expiration must be a date as YYYY-MM-DD, got %q", *expiration)
+		}
+	}
+	return func(ctx context.Context, c *flashalpha.Client, w io.Writer) error {
+		return runMaxPain(ctx, c, w, sym, exp, *asJSON)
+	}, nil
+}
+
 // ── commands ─────────────────────────────────────────────────────────────────
 
 func runLevels(ctx context.Context, c *flashalpha.Client, w io.Writer, sym string, asJSON bool) error {
@@ -378,6 +500,246 @@ func runGreeks(ctx context.Context, c *flashalpha.Client, w io.Writer, p flashal
 	row(w, "Charm", fixed(second.Charm, 6))
 	row(w, "Vomma", fixed(second.Vomma, 6))
 	return nil
+}
+
+func runIV(ctx context.Context, c *flashalpha.Client, w io.Writer, p flashalpha.IVParams, asJSON bool) error {
+	raw, err := c.IV(ctx, p)
+	var apiErr *flashalpha.APIError
+	if errors.As(err, &apiErr) && apiErr.StatusCode == 422 {
+		if apiErr.Message != "" {
+			return fmt.Errorf("%s (HTTP 422): %s", ivNotFound, apiErr.Message)
+		}
+		return fmt.Errorf("%s (HTTP 422)", ivNotFound)
+	}
+	if err := checkResponse(raw, err); err != nil {
+		return err
+	}
+	var resp flashalpha.PricingIvResponse
+	if err := decode(raw, &resp); err != nil {
+		return err
+	}
+	if resp.ImpliedVolatility == nil {
+		return errors.New("the API response has no implied_volatility")
+	}
+	if asJSON {
+		return writeJSON(w, raw)
+	}
+	// The percent comes from the decimal: the API's implied_volatility_pct is
+	// rounded (18.0 for 0.180042), so two decimals of it could disagree with
+	// the decimal line above it.
+	pct := *resp.ImpliedVolatility * 100
+	fmt.Fprintf(w, "Implied volatility for a %s: spot %s, strike %s, %s days, price %s\n",
+		p.Type, num(p.Spot), num(p.Strike), num(p.DTE), num(p.Price))
+	row(w, "Implied volatility", fixed(resp.ImpliedVolatility, 6))
+	row(w, "As a percent", fixed(&pct, 2)+"%")
+	return nil
+}
+
+// isPersonalField reports whether an account field identifies the person
+// (email, user_id), which the account command never prints.
+func isPersonalField(name string) bool {
+	n := strings.ToLower(strings.ReplaceAll(name, "_", ""))
+	return n == "email" || n == "userid"
+}
+
+func runAccount(ctx context.Context, c *flashalpha.Client, w io.Writer, asJSON bool) error {
+	raw, err := c.Account(ctx)
+	if err := checkResponse(raw, err); err != nil {
+		return err
+	}
+	dropFields(raw, isPersonalField)
+	if asJSON {
+		return writeJSON(w, raw)
+	}
+	fmt.Fprintln(w, "FlashAlpha account")
+	row(w, "Plan", scalar(raw["plan"]))
+	row(w, "Daily limit", scalar(raw["daily_limit"]))
+	row(w, "Used today", scalar(raw["usage_today"]))
+	row(w, "Remaining", scalar(raw["remaining"]))
+	row(w, "Resets at", scalar(raw["resets_at"]))
+	return nil
+}
+
+// maxPainView is the part of the GET /v1/maxpain/{symbol} body the maxpain
+// command prints. Numbers are float64 so any JSON number decodes. The API's
+// signal field and the alignment description are deliberately not here.
+type maxPainView struct {
+	Symbol          string            `json:"symbol"`
+	UnderlyingPrice *float64          `json:"underlying_price"`
+	AsOf            string            `json:"as_of"`
+	MaxPainStrike   *float64          `json:"max_pain_strike"`
+	Distance        *maxPainDistance  `json:"distance"`
+	Expiration      *string           `json:"expiration"`
+	PutCallOiRatio  *float64          `json:"put_call_oi_ratio"`
+	PinProbability  *float64          `json:"pin_probability"`
+	DealerAlignment *maxPainAlignment `json:"dealer_alignment"`
+	ByExpiration    []maxPainExpiry   `json:"max_pain_by_expiration"`
+}
+
+type maxPainDistance struct {
+	Absolute  *float64 `json:"absolute"`
+	Percent   *float64 `json:"percent"`
+	Direction *string  `json:"direction"`
+}
+
+// maxPainAlignment is dealer_alignment without its description.
+type maxPainAlignment struct {
+	Alignment       *string  `json:"alignment"`
+	GammaFlip       *float64 `json:"gamma_flip"`
+	GammaFlipStatus *string  `json:"gamma_flip_status"`
+	CallWall        *float64 `json:"call_wall"`
+	PutWall         *float64 `json:"put_wall"`
+}
+
+type maxPainExpiry struct {
+	Expiration    *string  `json:"expiration"`
+	MaxPainStrike *float64 `json:"max_pain_strike"`
+	Dte           *float64 `json:"dte"`
+	TotalOi       *float64 `json:"total_oi"`
+}
+
+// stripMaxPain removes the API's signal field (at any depth) and the dealer
+// alignment description, so --json output carries neither.
+func stripMaxPain(m map[string]interface{}) {
+	if da, ok := m["dealer_alignment"].(map[string]interface{}); ok {
+		delete(da, "description")
+	}
+	dropFields(m, func(name string) bool { return name == "signal" })
+}
+
+// dropFields deletes every object property for which drop is true, at any
+// depth, through nested objects and arrays (arrays of arrays included).
+func dropFields(v interface{}, drop func(name string) bool) {
+	switch t := v.(type) {
+	case map[string]interface{}:
+		for k, e := range t {
+			if drop(k) {
+				delete(t, k)
+				continue
+			}
+			dropFields(e, drop)
+		}
+	case []interface{}:
+		for _, e := range t {
+			dropFields(e, drop)
+		}
+	}
+}
+
+func runMaxPain(ctx context.Context, c *flashalpha.Client, w io.Writer, sym, expiration string, asJSON bool) error {
+	var opts []flashalpha.MaxPainOption
+	if expiration != "" {
+		opts = append(opts, flashalpha.WithMaxPainExpiration(expiration))
+	}
+	raw, err := c.MaxPain(ctx, sym, opts...)
+	var tier *flashalpha.TierRestrictedError
+	if errors.As(err, &tier) && tier.RequiredPlan == "" {
+		tier.RequiredPlan = maxPainPlan
+		if strings.HasSuffix(sym, "=F") {
+			tier.RequiredPlan = futuresPlan
+		}
+	}
+	if err := checkResponse(raw, err); err != nil {
+		return err
+	}
+	stripMaxPain(raw)
+	if asJSON {
+		return writeJSON(w, raw)
+	}
+	var resp maxPainView
+	if err := decode(raw, &resp); err != nil {
+		return err
+	}
+
+	fmt.Fprintf(w, "Max pain for %s%s\n", nonEmpty(resp.Symbol, sym), asOf(resp.AsOf))
+	exp := "full chain"
+	if resp.Expiration != nil && *resp.Expiration != "" {
+		exp = *resp.Expiration
+	}
+	row(w, "Expiration", exp)
+	row(w, "Max pain strike", price(resp.MaxPainStrike))
+	row(w, "Spot", price(resp.UnderlyingPrice))
+	row(w, "Distance", distance(resp))
+	row(w, "Put/call OI ratio", fixed(resp.PutCallOiRatio, 2))
+	pin := "n/a"
+	if resp.PinProbability != nil {
+		pin = fixed(resp.PinProbability, 0) + " of 100"
+	}
+	row(w, "Pin probability", pin)
+	da := resp.DealerAlignment
+	if da == nil {
+		da = &maxPainAlignment{}
+	}
+	alignment := "n/a"
+	if da.Alignment != nil && *da.Alignment != "" {
+		alignment = *da.Alignment
+	}
+	row(w, "Dealer alignment", alignment)
+	// The max pain body documents gamma_flip as a nullable price with no
+	// status; a status is used only when the API sends one.
+	gammaFlip := "not available"
+	if da.GammaFlipStatus != nil {
+		gammaFlip = flip(da.GammaFlip, da.GammaFlipStatus)
+	} else if da.GammaFlip != nil {
+		gammaFlip = price(da.GammaFlip)
+	}
+	row(w, "Gamma flip", gammaFlip)
+	row(w, "Call wall", price(da.CallWall))
+	row(w, "Put wall", price(da.PutWall))
+
+	rows := sortedExpiries(resp.ByExpiration)
+	if len(rows) == 0 {
+		return nil
+	}
+	shown := rows
+	if len(shown) > maxPainExpiries {
+		shown = shown[:maxPainExpiries]
+	}
+	fmt.Fprintf(w, "\nMax pain by expiration (%d of %d, earliest first)\n", len(shown), len(rows))
+	fmt.Fprintf(w, "  %10s %10s %6s %12s\n", "Expiration", "Max pain", "DTE", "Total OI")
+	for _, r := range shown {
+		fmt.Fprintf(w, "  %10s %10s %6s %12s\n", *r.Expiration, price(r.MaxPainStrike), fixed(r.Dte, 0), dollarsPtr(r.TotalOi))
+	}
+	return nil
+}
+
+// distance describes how far spot is from the max pain strike, e.g.
+// "2.50 (1.00%), spot is above max pain".
+func distance(r maxPainView) string {
+	d := r.Distance
+	if d == nil || (d.Absolute == nil && d.Percent == nil && d.Direction == nil) {
+		return "n/a"
+	}
+	s := price(d.Absolute)
+	if d.Percent != nil {
+		s += " (" + fixed(d.Percent, 2) + "%)"
+	}
+	if d.Direction != nil && *d.Direction != "" {
+		switch *d.Direction {
+		case "above", "below", "at":
+			s += ", spot is " + *d.Direction + " max pain"
+		default:
+			s += ", direction: " + *d.Direction
+		}
+	}
+	return s
+}
+
+// sortedExpiries returns the per-expiry rows that have a valid date, ordered
+// by expiration date, earliest first.
+func sortedExpiries(rows []maxPainExpiry) []maxPainExpiry {
+	kept := make([]maxPainExpiry, 0, len(rows))
+	for _, r := range rows {
+		if r.Expiration == nil {
+			continue
+		}
+		if _, err := time.Parse("2006-01-02", *r.Expiration); err != nil {
+			continue
+		}
+		kept = append(kept, r)
+	}
+	sort.SliceStable(kept, func(i, j int) bool { return *kept[i].Expiration < *kept[j].Expiration })
+	return kept
 }
 
 // ── expiry choice and ranking ────────────────────────────────────────────────
@@ -576,6 +938,30 @@ func num(v float64) string {
 	return strconv.FormatFloat(v, 'f', -1, 64)
 }
 
+// scalar formats one JSON value from a response: a string as it is, a number
+// without trailing zeros, and a missing or empty value as "n/a".
+func scalar(v interface{}) string {
+	switch t := v.(type) {
+	case nil:
+		return "n/a"
+	case string:
+		if t == "" {
+			return "n/a"
+		}
+		return t
+	case float64:
+		return num(t)
+	case bool:
+		return strconv.FormatBool(t)
+	default:
+		b, err := json.Marshal(t)
+		if err != nil {
+			return "n/a"
+		}
+		return string(b)
+	}
+}
+
 func dollarsPtr(v *float64) string {
 	if v == nil {
 		return "n/a"
@@ -603,6 +989,36 @@ func dollars(v float64) string {
 	return sign + b.String()
 }
 
+// keyForms returns the API key as written, and as it appears once escaped by
+// encoding/json (with and without HTML escaping) or quoted by %q, longest
+// first, so a key with characters such as " \ < > & is masked in JSON output
+// and quoted error text too.
+func keyForms(key string) []string {
+	forms := []string{key}
+	add := func(s string) {
+		for _, f := range forms {
+			if f == s {
+				return
+			}
+		}
+		if s != "" {
+			forms = append(forms, s)
+		}
+	}
+	if b, err := json.Marshal(key); err == nil {
+		add(strings.TrimSuffix(strings.TrimPrefix(string(b), `"`), `"`))
+	}
+	var buf strings.Builder
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(key); err == nil {
+		add(strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(buf.String()), `"`), `"`))
+	}
+	add(strings.TrimSuffix(strings.TrimPrefix(strconv.Quote(key), `"`), `"`))
+	sort.SliceStable(forms, func(i, j int) bool { return len(forms[i]) > len(forms[j]) })
+	return forms
+}
+
 // redactWriter replaces the API key with "***" in everything written through it.
 // It keeps the first write error in err, so run can report incomplete output.
 type redactWriter struct {
@@ -620,7 +1036,11 @@ func (r *redactWriter) Write(p []byte) (int, error) {
 		r.err = err
 		return n, err
 	}
-	if _, err := io.WriteString(r.w, strings.ReplaceAll(string(p), r.key, "***")); err != nil {
+	s := string(p)
+	for _, form := range keyForms(r.key) {
+		s = strings.ReplaceAll(s, form, "***")
+	}
+	if _, err := io.WriteString(r.w, s); err != nil {
 		r.err = err
 		return 0, err
 	}

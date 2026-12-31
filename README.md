@@ -9,7 +9,8 @@ charm exposure, volatility surfaces, 0DTE analytics, and Black-Scholes-Merton
 pricing utilities — all via a simple REST API.
 
 The module also ships `flashalpha`, a command-line tool for gamma exposure (GEX), key
-levels (call wall, put wall, gamma flip) and option Greeks. See [Command line](#command-line).
+levels (call wall, put wall, gamma flip), option Greeks, implied volatility (IV), max pain
+and your account's daily request quota. See [Command line](#command-line).
 
 > 🔑 **[Get a free API key at flashalpha.com →](https://flashalpha.com/?utm_source=github&utm_medium=readme&utm_campaign=repo-flashalpha-go&utm_content=intro)** · 📚 [API documentation](https://flashalpha.com/docs/lab-api-overview?utm_source=github&utm_medium=readme&utm_campaign=repo-flashalpha-go&utm_content=intro) · 💹 [FlashAlpha options analytics API](https://flashalpha.com/?utm_source=github&utm_medium=readme&utm_campaign=repo-flashalpha-go&utm_content=intro)
 
@@ -176,22 +177,36 @@ fmt.Println(screen)
 
 ## Command line
 
-`flashalpha` is an options GEX CLI for the terminal, shell scripts and cron: gamma
-exposure (GEX) by strike, key dealer positioning levels (call wall, put wall, gamma flip)
-and Black-Scholes-Merton option Greeks. It is one binary built with the Go standard
-library, and it works on a Free API key.
+`flashalpha` is an options CLI for the terminal, shell scripts and cron: gamma exposure
+(GEX) by strike, key dealer positioning levels (call wall, put wall, gamma flip),
+Black-Scholes-Merton option Greeks, implied volatility (IV) from an option price, max pain
+from the command line, and how many of today's API requests your key has left. It is one
+binary built with the Go standard library. Every command except `maxpain` works on a Free
+API key; `maxpain` needs the Basic plan.
 
 ```sh
 go install github.com/FlashAlpha-lab/flashalpha-go/cmd/flashalpha@latest
 export FLASHALPHA_API_KEY=YOUR_API_KEY
 
-flashalpha gex AAPL
 flashalpha levels AAPL
+flashalpha gex AAPL
+flashalpha iv --spot 200 --strike 210 --dte 45 --price 4
+flashalpha account
 ```
 
 > Sample data: synthetic values, not market data. Your key prints the API's numbers in the same layout (a Free key gets delayed data, paid plans live data).
 
 ```text
+$ flashalpha levels AAPL
+Key levels for AAPL (as of 2026-12-11T15:30:00Z)
+  Spot                250.00
+  Call wall           260.00
+  Put wall            240.00
+  Gamma flip          246.50 (available)
+  Max positive gamma  255.00
+  Max negative gamma  245.00
+  Highest OI strike   250.00
+
 $ flashalpha gex AAPL --top 3
 Gamma exposure for AAPL, expiration 2026-12-18 (as of 2026-12-11T15:30:00Z)
   Spot                250.00
@@ -203,16 +218,64 @@ Top 3 strikes by |net GEX|
       255.00       62,200,000       71,800,000       -9,600,000
       250.00       54,300,000       96,400,000      -42,100,000
       245.00      -13,500,000       38,200,000      -51,700,000
+```
 
-$ flashalpha levels AAPL
-Key levels for AAPL (as of 2026-12-11T15:30:00Z)
-  Spot                250.00
+### Implied volatility and account quota (Free)
+
+`flashalpha iv` solves the Black-Scholes-Merton model for the implied volatility that
+matches an option price, and prints it as a decimal and as a percent. `flashalpha account`
+shows your plan, the daily request limit, the requests used today, the requests remaining
+and when the quota resets (midnight UTC). It never prints your email or user ID.
+
+> Sample data: round illustrative numbers, not the result the API computes for these inputs.
+
+```text
+$ flashalpha iv --spot 200 --strike 210 --dte 45 --price 4
+Implied volatility for a call: spot 200, strike 210, 45 days, price 4
+  Implied volatility  0.300000
+  As a percent        30.00%
+
+$ flashalpha account
+FlashAlpha account
+  Plan                free
+  Daily limit         5
+  Used today          2
+  Remaining           3
+  Resets at           2027-01-01T00:00:00Z
+```
+
+### Max pain (Basic plan)
+
+`flashalpha maxpain SYMBOL` prints the max pain strike (where the total intrinsic value
+paid to option holders is lowest), spot and its distance from max pain, the expiration, the
+put/call open interest ratio, the pin probability (a 0-100 score), the dealer alignment
+with the gamma flip, call wall and put wall, and up to 5 expiries from the multi-expiry
+calendar. `--expiration YYYY-MM-DD` scopes it to one expiry. On a Free key it exits 1 and
+prints the current and required plan.
+
+> Sample data: synthetic values, not market data.
+
+```text
+$ flashalpha maxpain AAPL
+Max pain for AAPL (as of 2026-12-11T15:30:00Z)
+  Expiration          2026-12-18
+  Max pain strike     250.00
+  Spot                252.50
+  Distance            2.50 (0.99%), spot is above max pain
+  Put/call OI ratio   1.20
+  Pin probability     60 of 100
+  Dealer alignment    converging
+  Gamma flip          246.50
   Call wall           260.00
   Put wall            240.00
-  Gamma flip          246.50 (available)
-  Max positive gamma  255.00
-  Max negative gamma  245.00
-  Highest OI strike   250.00
+
+Max pain by expiration (5 of 12, earliest first)
+  Expiration   Max pain    DTE     Total OI
+  2026-12-18     250.00      7      300,000
+  2027-01-15     245.00     35      600,000
+  2027-02-19     245.00     70      200,000
+  2027-03-19     240.00     98      400,000
+  2027-04-16     240.00    126      100,000
 ```
 
 | Command | What it prints | API call | Plan |
@@ -220,11 +283,21 @@ Key levels for AAPL (as of 2026-12-11T15:30:00Z)
 | `flashalpha levels SYMBOL [--json]` | Spot, call wall, put wall, gamma flip with its status, max positive and negative gamma, highest open interest strike | `GET /v1/exposure/levels/{symbol}` | Free |
 | `flashalpha gex SYMBOL [--expiration next\|YYYY-MM-DD] [--top N] [--json]` | Net GEX, gamma flip with its status, and the top N strikes by \|net GEX\| (default 10) | `GET /v1/options/{ticker}` for `next`, then `GET /v1/exposure/gex/{symbol}?expiration=...` | Free for one expiry after today on stocks |
 | `flashalpha greeks --spot S --strike K --dte D --sigma V [--type call\|put] [--json]` | BSM price, delta, gamma, theta, vega, rho, vanna, charm, vomma | `GET /v1/pricing/greeks` | Free |
+| `flashalpha iv --spot S --strike K --dte D --price P [--type call\|put] [--json]` | BSM implied volatility as a decimal and as a percent | `GET /v1/pricing/iv` | Free |
+| `flashalpha account [--json]` | Plan, daily limit, used today, remaining, resets at | `GET /v1/account` | Free |
+| `flashalpha maxpain SYMBOL [--expiration YYYY-MM-DD] [--json]` | Max pain strike, spot, distance and direction, expiration, put/call OI ratio, pin probability, dealer alignment, gamma flip, call wall, put wall, up to 5 expiries | `GET /v1/maxpain/{symbol}` | Basic |
 | `flashalpha version` | The version | none | none |
 
-- `--expiration next` (the default) picks the first listed expiry after today's date in
-  New York. A same-day (0DTE) expiry needs Growth.
-- `--json` prints the API response as indented JSON, for `jq` and scripts.
+- `--expiration next` (the default for `gex`) picks the first listed expiry after today's
+  date in New York. A same-day (0DTE) expiry needs Growth.
+- `--json` prints the API response as indented JSON, for `jq` and scripts. `account --json`
+  removes `email` and `user_id`. `maxpain --json` removes the API's `signal` field and the
+  dealer alignment `description`.
+- `iv` checks its inputs before any request: spot, strike and price above 0, dte 0 or more.
+  When the API answers 422, the command prints "the API could not determine IV: the price
+  is outside the arbitrage-free range" and exits 1.
+- The max pain, IV and account endpoints are described in the
+  [FlashAlpha API docs](https://flashalpha.com/docs).
 - The gamma flip is a level only when its status is `available`. Any other status is shown
   as an unverified level, or as not available when there is no number.
 - A Free key covers stocks such as AAPL. ETFs such as SPY and QQQ, and indexes such as SPX,
@@ -815,11 +888,11 @@ MIT. See [LICENSE](LICENSE).
 A Free key covers single-expiry GEX on stocks such as AAPL. It also covers key levels,
 the BSM Greeks/IV calculator and stock quotes. Paid tiers add:
 
-- **DEX, VEX (vanna) and CHEX (charm) exposure, plus max pain** — from the **Basic tier**
-  ($79/mo), with ETF and index symbols.
-- **Full-chain GEX, 0DTE, flow analytics and the last 12 months of historical replay** — from the **Growth tier** ($299/mo).
+- **DEX, VEX (vanna) and CHEX (charm) exposure, plus max pain** - from the **Basic tier**,
+  with ETF and index symbols.
+- **Full-chain GEX, 0DTE, flow analytics and the last 12 months of historical replay** - from the **Growth tier**.
 - **The full point-in-time archive since 2017, SVI vol surfaces, VRP analytics, higher-order Greeks**,
-  unlimited — the **Alpha tier** ($1,499/mo). FlashAlpha is one of the only
+  unlimited - the **Alpha tier**. Prices: [flashalpha.com/pricing](https://flashalpha.com/pricing). FlashAlpha is one of the only
   public APIs publishing aggregate vanna and charm exposure across the full universe, with
   no look-ahead and no training-serving skew.
 

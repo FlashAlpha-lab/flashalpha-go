@@ -3,6 +3,31 @@
 All notable changes to `flashalpha-go` are documented here. This project follows
 [Keep a Changelog](https://keepachangelog.com/) and [Semantic Versioning](https://semver.org/).
 
+## [1.7.0] - 2026-12-31
+
+### Added
+- Three commands in the `flashalpha` command-line tool (`cmd/flashalpha`), standard
+  library only. `levels`, `gex`, `greeks` and `version` are unchanged.
+  - `flashalpha iv --spot S --strike K --dte D --price P [--type call|put] [--json]`:
+    Black-Scholes-Merton implied volatility as a decimal and as a percent
+    (`GET /v1/pricing/iv`, Free). A 422 prints "the API could not determine IV: the
+    price is outside the arbitrage-free range".
+  - `flashalpha account [--json]`: plan, daily limit, used today, remaining and resets at
+    (`GET /v1/account`, Free). `email` and `user_id` are never printed, and `--json`
+    removes both.
+  - `flashalpha maxpain SYMBOL [--expiration YYYY-MM-DD] [--json]`: max pain strike,
+    spot, distance and direction, expiration, put/call OI ratio, pin probability, dealer
+    alignment with gamma flip, call wall and put wall, and up to 5 expiries
+    (`GET /v1/maxpain/{symbol}`, Basic). The API's `signal` field and the alignment
+    description are left out of the text and of `--json`. A 403 names the required plan
+    (Basic, or Growth for a futures symbol such as `ES=F`, when the API does not name one).
+  - Arguments are checked before any request (finite numbers, spot, strike and price
+    above 0, dte 0 or more, a real date); a usage error exits 2. Exit codes stay 0/1/2.
+
+### Fixed
+- The `Client.MaxPain` doc comment now says Basic+, the plan the endpoint needs (it said
+  Growth+).
+
 ## [1.6.0] - 2026-12-31
 
 ### Added

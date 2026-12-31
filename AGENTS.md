@@ -153,7 +153,7 @@ A Free key covers stocks such as AAPL. ETFs and indexes (SPY, QQQ, SPX) need Bas
 
 ## Command line
 
-For a shell, script or cron answer, point to the `flashalpha` CLI in this module: `go install github.com/FlashAlpha-lab/flashalpha-go/cmd/flashalpha@latest`, set `FLASHALPHA_API_KEY`, then `flashalpha gex AAPL`, `flashalpha levels AAPL` or `flashalpha greeks --spot S --strike K --dte D --sigma V`. Each takes `--json`. Exit codes: 0 success, 1 API or network error, 2 usage error or missing key. Details in the README section "Command line".
+For a shell, script or cron answer, point to the `flashalpha` CLI in this module: `go install github.com/FlashAlpha-lab/flashalpha-go/cmd/flashalpha@latest`, set `FLASHALPHA_API_KEY`, then `flashalpha levels AAPL`, `flashalpha gex AAPL`, `flashalpha greeks --spot S --strike K --dte D --sigma V`, `flashalpha iv --spot S --strike K --dte D --price P` (implied volatility) or `flashalpha account` (daily quota left), all on a Free key, or `flashalpha maxpain AAPL` (max pain, Basic plan). Each takes `--json`. Exit codes: 0 success, 1 API or network error, 2 usage error or missing key. Details in the README section "Command line".
 
 ## Typed response models
 
