@@ -3,15 +3,15 @@ package flashalpha
 // Typed models + client methods for the additional volatility, macro, universe,
 // surface, and expected-move surfaces:
 //
-//   - Liquidity            — GET /v1/liquidity/{symbol}                 (Growth+)
-//   - SkewTerm             — GET /v1/volatility/skew-term/{symbol}      (Growth+)
-//   - SpotVolCorrelation   — GET /v1/volatility/spot-vol-correlation/{symbol} (Growth+)
-//   - Dispersion           — GET /v1/dispersion                         (Alpha+)
-//   - VixState             — GET /v1/macro/vix-state                    (Growth+)
-//   - Universe             — GET /v1/universe                           (Public)
-//   - SurfaceSvi           — GET /v1/surface/svi/{symbol}               (Alpha+)
-//   - ExpectedMove         — GET /v1/expected-move/{symbol}             (Basic+)
-//   - VrpHistory           — GET /v1/vrp/{symbol}/history               (Alpha+)
+//   - Liquidity            - GET /v1/liquidity/{symbol}                 (Growth+)
+//   - SkewTerm             - GET /v1/volatility/skew-term/{symbol}      (Growth+)
+//   - SpotVolCorrelation   - GET /v1/volatility/spot-vol-correlation/{symbol} (Growth+)
+//   - Dispersion           - GET /v1/dispersion                         (Alpha+)
+//   - VixState             - GET /v1/macro/vix-state                    (Growth+)
+//   - Universe             - GET /v1/universe                           (Public)
+//   - SurfaceSvi           - GET /v1/surface/svi/{symbol}               (Alpha+)
+//   - ExpectedMove         - GET /v1/expected-move/{symbol}             (Basic+)
+//   - VrpHistory           - GET /v1/vrp/{symbol}/history               (Alpha+)
 //
 // Every untyped method returns map[string]interface{}; the *Typed wrappers
 // decode into the structs below.
@@ -308,7 +308,7 @@ func WithUniverseLimit(limit int) UniverseOption {
 }
 
 // Universe returns the curated tier-1 / tier-2 symbol directory the screener
-// covers. Public — no auth required. Optional: WithUniverseSort,
+// covers. Public - no auth required. Optional: WithUniverseSort,
 // WithUniverseLimit.
 func (c *Client) Universe(ctx context.Context, opts ...UniverseOption) (map[string]interface{}, error) {
 	cfg := &universeConfig{}
@@ -365,7 +365,7 @@ type SurfaceSviResponse struct {
 	SviParameters   []SviSlice `json:"svi_parameters"`
 }
 
-// SurfaceSvi returns the live SVI-fitted volatility surface — calibrated
+// SurfaceSvi returns the live SVI-fitted volatility surface - calibrated
 // (a, b, rho, m, sigma) parameters per expiry slice with ATM total variance
 // and ATM IV. Requires Alpha+.
 func (c *Client) SurfaceSvi(ctx context.Context, symbol string) (map[string]interface{}, error) {

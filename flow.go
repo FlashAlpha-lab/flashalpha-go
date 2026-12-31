@@ -4,11 +4,11 @@ package flashalpha
 // under /v1/flow/*. Two families:
 //
 //   - Analytics (/v1/flow/{levels,pin-risk,summary,oi,gex,dex,dealer-risk,
-//     live}/{symbol}) — fold today's intraday trade tape onto the settled
+//     live}/{symbol}) - fold today's intraday trade tape onto the settled
 //     book, so gamma flip / walls / GEX reflect *today's* flow. snake_case
 //     wire shape; optional expiry=YYYY-MM-DD slices to one expiration cycle.
 //
-//   - Raw flow data (/v1/flow/options/*, /v1/flow/stocks/*) — the underlying
+//   - Raw flow data (/v1/flow/options/*, /v1/flow/stocks/*) - the underlying
 //     trade tape: prints, blocks, per-minute history, cumulative net-flow
 //     series, cross-symbol leaderboards / outliers. Proxied verbatim so wire
 //     keys are camelCase and timestamps are ISO-8601 UTC strings.
@@ -914,14 +914,14 @@ type FlowStockOutliersResponse struct {
 // shape (analytics family). Both endpoints reuse FlowSignal.
 
 // FlowSignalsChain is the settled-chain reference levels echoed alongside the
-// signals. Computed once per request from the settled snapshot — independent
+// signals. Computed once per request from the settled snapshot - independent
 // of the live flow surface. All fields are nil when the chain snapshot is
 // unavailable.
 type FlowSignalsChain struct {
-	// CallWall is the strike with the largest settled call GEX —
+	// CallWall is the strike with the largest settled call GEX -
 	// upside dealer-defended level.
 	CallWall *float64 `json:"call_wall"`
-	// PutWall is the strike with the largest settled put GEX —
+	// PutWall is the strike with the largest settled put GEX -
 	// downside dealer-defended level.
 	PutWall *float64 `json:"put_wall"`
 	// MaxPain is the strike where total option-holder loss is maximized
@@ -946,7 +946,7 @@ type FlowSignalScoreBreakdown struct {
 	// SizeVsOi is the print size contribution relative to the
 	// contract's open interest.
 	SizeVsOi *int `json:"size_vs_oi"`
-	// Aggressor is the NBBO aggressor-strength contribution —
+	// Aggressor is the NBBO aggressor-strength contribution -
 	// above-ask / at-ask earn more than mid.
 	Aggressor *int `json:"aggressor"`
 	// Sweep is the sweep boost (≥2 same-side prints on one contract
@@ -954,7 +954,7 @@ type FlowSignalScoreBreakdown struct {
 	Sweep *int `json:"sweep"`
 	// OpeningBias is the OI-simulator opening-bias contribution.
 	OpeningBias *int `json:"opening_bias"`
-	// Tenor is the DTE contribution — short-dated prints score
+	// Tenor is the DTE contribution - short-dated prints score
 	// differently than long-dated.
 	Tenor *int `json:"tenor"`
 }
@@ -979,11 +979,11 @@ type FlowSignalEnrichment struct {
 	EstimatedDeltaNotional *float64 `json:"estimated_delta_notional"`
 	// HypotheticalGexImpactIfOpening is the standalone gamma-$ this print
 	// would add if it were opening and fully dealer-absorbed. NOT applied to
-	// the live chain — don't sum it against /v1/flow/gex.
+	// the live chain - don't sum it against /v1/flow/gex.
 	HypotheticalGexImpactIfOpening *float64 `json:"hypothetical_gex_impact_if_opening"`
 }
 
-// FlowSignal is one scored unusual-flow signal — a coalesced view of one
+// FlowSignal is one scored unusual-flow signal - a coalesced view of one
 // notable (block-sized) print on a single contract. Same shape across
 // GET /v1/flow/signals/{symbol} and the TopSignals array of
 // GET /v1/flow/signals/{symbol}/summary.
@@ -1034,7 +1034,7 @@ type FlowSignal struct {
 	// "whale" (premium ≥ $1M), "golden" (top decile in this response set
 	// AND score ≥ 70 absolute).
 	Tags []string `json:"tags"`
-	// ScoreBreakdown is the score component contributions — they sum
+	// ScoreBreakdown is the score component contributions - they sum
 	// to Score.
 	ScoreBreakdown *FlowSignalScoreBreakdown `json:"score_breakdown"`
 	// Enrichment is the chain-derived context (greeks, moneyness,
@@ -1071,7 +1071,7 @@ type FlowSignalsResponse struct {
 // FlowSignalsSummaryResponse is the typed body of
 // GET /v1/flow/signals/{symbol}/summary: the net-directional roll-up. Sums
 // classified premium across the window into bullish/bearish and
-// opening/closing buckets — a cheap "smart-money tilt" read for one
+// opening/closing buckets - a cheap "smart-money tilt" read for one
 // underlying. Requires the Alpha plan.
 type FlowSignalsSummaryResponse struct {
 	// ResponseEnvelope carries data_as_of and endpoint_version.

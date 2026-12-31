@@ -2,11 +2,11 @@ package flashalpha
 
 // Typed response model for `GET /v1/surface/{symbol}` (public).
 //
-// The implied-volatility surface — a dense (moneyness × tenor) grid of IVs
+// The implied-volatility surface - a dense (moneyness × tenor) grid of IVs
 // fitted from the listed option chain. This endpoint is public (no API key
 // required).
 //
-// The Iv matrix is indexed [moneyness_idx][tenor_idx] — outer index walks
+// The Iv matrix is indexed [moneyness_idx][tenor_idx] - outer index walks
 // Moneyness, inner index walks Tenors. SlicesUsed reports the number of
 // expiry slices that survived QC and contributed to the fit.
 

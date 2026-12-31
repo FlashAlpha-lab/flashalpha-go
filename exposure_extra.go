@@ -2,10 +2,10 @@ package flashalpha
 
 // Typed models + client methods for the additional dealer-exposure surfaces:
 //
-//   - ExposureSheet           — GET /v1/exposure/sheet/{symbol}
-//   - ExposureTermStructure   — GET /v1/exposure/term-structure/{symbol}
-//   - ExposureBasket          — GET /v1/exposure/basket
-//   - ExposureOiDiff          — GET /v1/exposure/oi-diff/{symbol}
+//   - ExposureSheet           - GET /v1/exposure/sheet/{symbol}
+//   - ExposureTermStructure   - GET /v1/exposure/term-structure/{symbol}
+//   - ExposureBasket          - GET /v1/exposure/basket
+//   - ExposureOiDiff          - GET /v1/exposure/oi-diff/{symbol}
 //
 // All four are settled-OI aggregates (use /v1/flow/* for the simulator-aware
 // live versions). Every untyped method returns map[string]interface{}; the
@@ -62,7 +62,7 @@ type ExposureSheetTotals struct {
 	NetDag float64 `json:"net_dag"`
 }
 
-// ExposureSheetLis is the Line-in-the-Sand inflection strike — the strike with
+// ExposureSheetLis is the Line-in-the-Sand inflection strike - the strike with
 // the largest second derivative of net GEX. Nil when undefined.
 type ExposureSheetLis struct {
 	Strike    float64 `json:"strike"`
@@ -185,7 +185,7 @@ type ExposureTermStructureResponse struct {
 }
 
 // ExposureTermStructure returns per-greek exposure aggregated by DTE bucket and
-// rolled up per expiry — one call in place of four full-chain exposure calls,
+// rolled up per expiry - one call in place of four full-chain exposure calls,
 // grouped by time. Requires Growth+.
 func (c *Client) ExposureTermStructure(ctx context.Context, symbol string) (map[string]interface{}, error) {
 	return c.get(ctx, "/v1/exposure/term-structure/"+seg(symbol), nil)
@@ -307,7 +307,7 @@ type ExposureOiDiffResponse struct {
 	TopOiChanges           []OiChange `json:"top_oi_changes"`
 }
 
-// ExposureOiDiff returns day-over-day open-interest deltas — per-contract
+// ExposureOiDiff returns day-over-day open-interest deltas - per-contract
 // changes, top-N by absolute magnitude, and call/put aggregate totals.
 // Requires Growth+. Optional: WithOiDiffTopN.
 func (c *Client) ExposureOiDiff(ctx context.Context, symbol string, opts ...OiDiffOption) (map[string]interface{}, error) {

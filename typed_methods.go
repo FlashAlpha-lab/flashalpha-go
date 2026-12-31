@@ -6,7 +6,7 @@ package flashalpha
 // the appropriate typed struct from this package.
 //
 // The original untyped methods continue to return map[string]interface{}
-// unchanged — adding these wrappers is purely additive.
+// unchanged - adding these wrappers is purely additive.
 
 import (
 	"context"
@@ -111,7 +111,7 @@ func (c *Client) MaxPainTyped(ctx context.Context, symbol string, opts ...MaxPai
 }
 
 // VrpTyped is the strongly-typed variant of Vrp. Vrp already returns
-// *VrpResponse — VrpTyped is provided for API symmetry alongside the other
+// *VrpResponse - VrpTyped is provided for API symmetry alongside the other
 // *Typed wrappers.
 //
 // Returns a fully-populated *VrpResponse for the given symbol.
@@ -252,7 +252,7 @@ func (c *Client) ChexTyped(ctx context.Context, symbol string, opts ...ChexOptio
 //
 // The endpoint returns either a single object (when expiry, strike, and
 // type are all supplied) or an array of quotes. To preserve a single typed
-// shape, this wrapper always returns a slice of OptionQuote — single-object
+// shape, this wrapper always returns a slice of OptionQuote - single-object
 // responses are wrapped into a 1-element slice. Inspect the underlying
 // shape via OptionQuote(...) when you need to distinguish.
 func (c *Client) OptionQuoteTyped(ctx context.Context, ticker string, opts ...OptionQuoteOption) ([]OptionQuote, error) {
@@ -265,7 +265,7 @@ func (c *Client) OptionQuoteTyped(ctx context.Context, ticker string, opts ...Op
 	// method already discards the outer-array shape, so re-marshal the
 	// raw payload and try both shapes.
 	if quotes, ok := raw["quotes"]; ok {
-		// Shape: { "quotes": [ ... ] } — some servers wrap.
+		// Shape: { "quotes": [ ... ] } - some servers wrap.
 		buf, mErr := json.Marshal(quotes)
 		if mErr != nil {
 			return nil, fmt.Errorf("flashalpha: re-encode option quote: %w", mErr)
@@ -276,7 +276,7 @@ func (c *Client) OptionQuoteTyped(ctx context.Context, ticker string, opts ...Op
 		}
 		return out, nil
 	}
-	// Single-object shape — decode as one OptionQuote and wrap.
+	// Single-object shape - decode as one OptionQuote and wrap.
 	single := OptionQuote{}
 	if err := decodeTyped("option quote", raw, &single); err != nil {
 		return nil, err
@@ -405,7 +405,7 @@ func (c *Client) OptionsTyped(ctx context.Context, ticker string) (*OptionsRespo
 // HealthTyped is the strongly-typed variant of Health. The original Health
 // continues to return map[string]interface{} unchanged.
 //
-// Returns a fully-populated *HealthResponse — Status is the literal "ok" on
+// Returns a fully-populated *HealthResponse - Status is the literal "ok" on
 // healthy responses.
 func (c *Client) HealthTyped(ctx context.Context) (*HealthResponse, error) {
 	raw, err := c.Health(ctx)
@@ -422,7 +422,7 @@ func (c *Client) HealthTyped(ctx context.Context) (*HealthResponse, error) {
 // ScreenerTyped is the strongly-typed variant of Screener. The original
 // Screener continues to return map[string]interface{} unchanged.
 //
-// Returns a fully-populated *ScreenerResponse — Meta has the pagination /
+// Returns a fully-populated *ScreenerResponse - Meta has the pagination /
 // universe / tier / as-of metadata; Data is the result rows typed as
 // map[string]any (row columns depend on the request's `select` argument and
 // any defined `formulas`).

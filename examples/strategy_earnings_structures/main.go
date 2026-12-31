@@ -22,9 +22,9 @@ func main() {
 	client := flashalpha.NewClient(apiKey)
 	ctx := context.Background()
 
-	// 1) Strategy signal — one typed StrategyDecisionResponse for all 10 strategies.
+	// 1) Strategy signal - one typed StrategyDecisionResponse for all 10 strategies.
+	// No WithStrategyExpiry: the endpoint picks an upcoming expiry.
 	sig, err := client.StrategyVolCarry(ctx, "SPY",
-		flashalpha.WithStrategyExpiry("2026-06-19"),
 		flashalpha.WithStrategyMinCredit(0.50),
 	)
 	if err != nil {
@@ -36,7 +36,7 @@ func main() {
 		fmt.Printf("           why: %s\n", why)
 	}
 
-	// 2) Earnings — straddle-implied expected move into the next print.
+	// 2) Earnings - straddle-implied expected move into the next print.
 	em, err := client.EarningsExpectedMoveTyped(ctx, "NVDA")
 	if err != nil {
 		log.Fatalf("EarningsExpectedMoveTyped: %v", err)
@@ -48,7 +48,7 @@ func main() {
 			*em.ExpectedMove.EarningsImpliedPct)
 	}
 
-	// 3) Multi-leg structure — at-expiry P&L for a call vertical (pure math).
+	// 3) Multi-leg structure - at-expiry P&L for a call vertical (pure math).
 	pnl, err := client.StructurePnlTyped(ctx, flashalpha.StructurePnlRequest{
 		Legs: []flashalpha.StructurePnlLeg{
 			{Action: "buy", Type: "call", Strike: 455, Premium: 6.20, Quantity: 1},
@@ -61,7 +61,7 @@ func main() {
 	fmt.Printf("[structure] breakevens=%v max_profit=%v max_loss=%v\n",
 		pnl.Breakevens, deref(pnl.MaxProfit), deref(pnl.MaxLoss))
 
-	// 4) Macro context — current VIX regime.
+	// 4) Macro context - current VIX regime.
 	vix, err := client.VixStateTyped(ctx)
 	if err != nil {
 		log.Fatalf("VixStateTyped: %v", err)

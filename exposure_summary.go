@@ -41,7 +41,7 @@ type ExposureSummaryResponse struct {
 	Regime string `json:"regime"`
 	// Net Greek totals across the entire chain. See ExposureSummaryExposures.
 	Exposures *ExposureSummaryExposures `json:"exposures"`
-	// Plain-English narrative for each Greek regime — safe to surface to
+	// Plain-English narrative for each Greek regime - safe to surface to
 	// end users verbatim.
 	Interpretation *ExposureSummaryInterpretation `json:"interpretation"`
 	// Estimated dealer hedging flow at +/- 1% spot moves.
@@ -78,12 +78,12 @@ type ExposureSummaryExposures struct {
 // interpretations. Generated server-side from the numeric exposures and
 // macro context; safe to surface verbatim in customer-facing UIs.
 type ExposureSummaryInterpretation struct {
-	// E.g. "Dealers long gamma — moves dampened, mean reversion likely".
+	// E.g. "Dealers long gamma - moves dampened, mean reversion likely".
 	Gamma string `json:"gamma"`
-	// E.g. "Vol up = dealers buy delta — downside dampened if vol spikes".
+	// E.g. "Vol up = dealers buy delta - downside dampened if vol spikes".
 	// Conditional on prevailing VIX.
 	Vanna string `json:"vanna"`
-	// E.g. "Time decay pushing dealers to sell — pressure into close".
+	// E.g. "Time decay pushing dealers to sell - pressure into close".
 	Charm string `json:"charm"`
 }
 
@@ -100,7 +100,7 @@ type ExposureSummaryHedgingMove struct {
 	// SpotUp1Pct and SpotDown1Pct are equal in magnitude with opposite
 	// signs (linearised from net_dex around current spot).
 	DealerSharesToTrade *float64 `json:"dealer_shares_to_trade"`
-	// Lowercase "buy" or "sell" — convenience label matching the sign of
+	// Lowercase "buy" or "sell" - convenience label matching the sign of
 	// DealerSharesToTrade.
 	Direction string `json:"direction"`
 	// |DealerSharesToTrade| × current_spot. Useful for cross-symbol
@@ -122,7 +122,7 @@ type ExposureSummaryHedgingEstimate struct {
 
 // ExposureSummaryZeroDte is the same-day-expiration contribution to total GEX.
 //
-// 0DTE GEX is often the dominant intraday driver — gamma compresses to a
+// 0DTE GEX is often the dominant intraday driver - gamma compresses to a
 // delta function as expiry approaches, so even a small notional 0DTE book
 // can swamp the rest of the chain in dealer-flow terms.
 type ExposureSummaryZeroDte struct {

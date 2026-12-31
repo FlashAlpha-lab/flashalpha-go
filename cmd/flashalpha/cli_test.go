@@ -209,6 +209,9 @@ func TestLevelsJSON(t *testing.T) {
 		if !ok || lv["call_wall"] != 260.0 {
 			t.Errorf("levels = %v", got["levels"])
 		}
+		if lv["gamma_flip_status"] != "available" {
+			t.Errorf("%v: levels.gamma_flip_status = %v, want available", args, lv["gamma_flip_status"])
+		}
 	}
 }
 
@@ -506,8 +509,8 @@ func TestVersionAndHelp(t *testing.T) {
 	if code != exitOK || !strings.Contains(out, "flashalpha "+version) {
 		t.Errorf("version: exit = %d, out = %q", code, out)
 	}
-	if version != "1.7.0" {
-		t.Errorf("version = %q, want 1.7.0", version)
+	if version != "1.7.1" {
+		t.Errorf("version = %q, want 1.7.1", version)
 	}
 	code, out, _ = runCLI(f, "", "--help")
 	if code != exitOK || !strings.Contains(out, "flashalpha gex SYMBOL") {

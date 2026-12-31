@@ -3,14 +3,14 @@ package flashalpha
 // Typed models + client methods for the Earnings analytics family
 // (/v1/earnings/*, Growth+/Alpha+):
 //
-//   - EarningsCalendar           — GET /v1/earnings/calendar                 (Growth+)
-//   - EarningsExpectedMove       — GET /v1/earnings/expected-move/{symbol}   (Growth+)
-//   - EarningsHistory            — GET /v1/earnings/history/{symbol}         (Growth+)
-//   - EarningsIvCrush            — GET /v1/earnings/iv-crush/{symbol}        (Growth+)
-//   - EarningsVrp                — GET /v1/earnings/vrp/{symbol}             (Alpha+)
-//   - EarningsDealerPositioning  — GET /v1/earnings/dealer-positioning/{symbol} (Alpha+)
-//   - EarningsStrategies         — GET /v1/earnings/strategies/{symbol}      (Alpha+)
-//   - EarningsScreener           — GET /v1/earnings/screener                 (Alpha+)
+//   - EarningsCalendar           - GET /v1/earnings/calendar                 (Growth+)
+//   - EarningsExpectedMove       - GET /v1/earnings/expected-move/{symbol}   (Growth+)
+//   - EarningsHistory            - GET /v1/earnings/history/{symbol}         (Growth+)
+//   - EarningsIvCrush            - GET /v1/earnings/iv-crush/{symbol}        (Growth+)
+//   - EarningsVrp                - GET /v1/earnings/vrp/{symbol}             (Alpha+)
+//   - EarningsDealerPositioning  - GET /v1/earnings/dealer-positioning/{symbol} (Alpha+)
+//   - EarningsStrategies         - GET /v1/earnings/strategies/{symbol}      (Alpha+)
+//   - EarningsScreener           - GET /v1/earnings/screener                 (Alpha+)
 //
 // Every untyped method returns map[string]interface{}; the *Typed wrappers
 // decode into the structs below.

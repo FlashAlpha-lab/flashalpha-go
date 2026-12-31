@@ -3,12 +3,12 @@ package flashalpha
 // Typed response model for `GET /v1/stock/{symbol}/summary`.
 //
 // Composite snapshot of price, volatility, options flow, dealer exposure, and
-// macro context for an underlying — one round-trip in lieu of calling the
+// macro context for an underlying - one round-trip in lieu of calling the
 // stock-quote, volatility, options-flow, exposure-summary, and VIX-context
 // endpoints separately. Designed for dashboards and LLM tool-use where one
 // JSON blob per symbol is more useful than five.
 //
-// Class-level: dual mode — authenticated requests return a LIVE snapshot;
+// Class-level: dual mode - authenticated requests return a LIVE snapshot;
 // unauthenticated requests return the previous trading session's snapshot. The
 // payload shape is identical in both modes.
 //
@@ -21,16 +21,16 @@ package flashalpha
 //   - Macro fields can each be nil independently when an external feed
 //     (CBOE VIX/VVIX/SKEW/MOVE, Polygon SPX, FRED) is unavailable.
 //
-// IMPORTANT — sign convention diff vs zero-dte:
+// IMPORTANT - sign convention diff vs zero-dte:
 //   On THIS endpoint, Exposure.HedgingEstimate.{SpotUp1Pct,SpotDown1Pct}
 //   .DealerShares is the MAGNITUDE (always non-negative). The signed direction
 //   is carried by the sibling Direction string ("buy" / "sell"). The
 //   /v1/exposure/zero-dte response uses signed values for its hedging buckets
-//   instead — don't conflate them.
+//   instead - don't conflate them.
 
 // StockSummaryResponse is the typed body of GET /v1/stock/{symbol}/summary.
 //
-// There is NO top-level underlying-price field on this endpoint — the
+// There is NO top-level underlying-price field on this endpoint - the
 // reference spot is Price.Mid (the NBBO mid). All dollar-denominated fields
 // below are dollarised against that.
 type StockSummaryResponse struct {
@@ -41,7 +41,7 @@ type StockSummaryResponse struct {
 	// AsOf is the ET wall-clock timestamp this snapshot was computed for.
 	AsOf string `json:"as_of"`
 	// MarketOpen is true if NYSE was open at AsOf. False overnight, weekends,
-	// and holidays — when MarketOpen=false the response is a previous-session
+	// and holidays - when MarketOpen=false the response is a previous-session
 	// snapshot.
 	MarketOpen bool `json:"market_open"`
 	// Price is the bid/ask/mid/last quote block. See StockSummaryPrice.
@@ -70,7 +70,7 @@ type StockSummaryPrice struct {
 	Bid *float64 `json:"bid"`
 	// Ask is the NBBO ask price.
 	Ask *float64 `json:"ask"`
-	// Mid is the NBBO mid (Bid + Ask) / 2 — the canonical reference price.
+	// Mid is the NBBO mid (Bid + Ask) / 2 - the canonical reference price.
 	Mid *float64 `json:"mid"`
 	// Last is the last trade price.
 	Last *float64 `json:"last"`
@@ -81,7 +81,7 @@ type StockSummaryPrice struct {
 // StockSummaryVolatility is the IV / historical-vol / VRP / skew / term-
 // structure block.
 //
-// All vol fields are PERCENT — e.g. AtmIv = 18.45 means 18.45% annualised IV,
+// All vol fields are PERCENT - e.g. AtmIv = 18.45 means 18.45% annualised IV,
 // NOT 0.1845 decimal. Same convention across AtmIv, Hv20, Hv60, Vrp, and the
 // term-structure / skew sub-blocks.
 type StockSummaryVolatility struct {
@@ -95,10 +95,10 @@ type StockSummaryVolatility struct {
 	// Vrp is the variance risk premium = AtmIv - Hv20 (percentage points).
 	// Positive = IV richer than realized → premium for selling vol.
 	Vrp *float64 `json:"vrp"`
-	// Skew25d is the 25-delta wing skew block — put wing IV vs ATM vs call
+	// Skew25d is the 25-delta wing skew block - put wing IV vs ATM vs call
 	// wing IV at the front-month expiry.
 	Skew25d *StockSummarySkew25d `json:"skew_25d"`
-	// IvTermStructure is the at-the-money IV at each available expiration —
+	// IvTermStructure is the at-the-money IV at each available expiration -
 	// gives the contango/backwardation view across the term.
 	IvTermStructure []StockSummaryIvTermPoint `json:"iv_term_structure"`
 }
@@ -118,9 +118,9 @@ type StockSummarySkew25d struct {
 	// Call25dIv is the IV at the 25-delta call wing (annualised %).
 	Call25dIv *float64 `json:"call_25d_iv"`
 	// Skew25d is Put25dIv - Call25dIv in vol points. Positive = downside
-	// skew (puts pricing richer than calls — classic equity-index pattern).
+	// skew (puts pricing richer than calls - classic equity-index pattern).
 	Skew25d *float64 `json:"skew_25d"`
-	// SmileRatio is (Put25dIv + Call25dIv) / (2 * AtmIv) — a measure of how
+	// SmileRatio is (Put25dIv + Call25dIv) / (2 * AtmIv) - a measure of how
 	// curved the smile is. >1 = wings priced richer than ATM (typical);
 	// closer to 1 = flat smile.
 	SmileRatio *float64 `json:"smile_ratio"`
@@ -146,15 +146,15 @@ type StockSummaryOptionsFlow struct {
 	TotalCallVolume *int `json:"total_call_volume"`
 	// TotalPutVolume is total session volume across all put contracts.
 	TotalPutVolume *int `json:"total_put_volume"`
-	// PcRatioOi is TotalPutOi / TotalCallOi — positioning lean. >1 = put-heavy.
+	// PcRatioOi is TotalPutOi / TotalCallOi - positioning lean. >1 = put-heavy.
 	PcRatioOi *float64 `json:"pc_ratio_oi"`
-	// PcRatioVolume is TotalPutVolume / TotalCallVolume — flow lean.
+	// PcRatioVolume is TotalPutVolume / TotalCallVolume - flow lean.
 	PcRatioVolume *float64 `json:"pc_ratio_volume"`
 	// ActiveExpirations is the count of expirations with non-zero OI.
 	ActiveExpirations *int `json:"active_expirations"`
 }
 
-// StockSummaryExposure is the dealer-Greek block — net GEX/DEX/VEX/CHEX, key
+// StockSummaryExposure is the dealer-Greek block - net GEX/DEX/VEX/CHEX, key
 // levels, regime label, hedging estimates, 0DTE attribution, and per-strike
 // top.
 //
@@ -190,7 +190,7 @@ type StockSummaryExposure struct {
 	// Regime is the dealer-positioning classifier. Confirmed values:
 	//   "positive_gamma" | "negative_gamma" | "unknown"
 	Regime string `json:"regime"`
-	// Interpretation is the plain-English narrative for each Greek regime —
+	// Interpretation is the plain-English narrative for each Greek regime -
 	// safe to surface verbatim.
 	Interpretation *StockSummaryInterpretation `json:"interpretation"`
 	// HedgingEstimate is the estimated dealer hedging flow at +/- 1% spot
@@ -203,19 +203,19 @@ type StockSummaryExposure struct {
 	HedgingEstimate *StockSummaryHedgingEstimate `json:"hedging_estimate"`
 	// ZeroDte is the same-day-expiry attribution block.
 	ZeroDte *StockSummaryExposureZeroDte `json:"zero_dte"`
-	// TopStrikes is the per-strike top of the dealer-gamma footprint —
+	// TopStrikes is the per-strike top of the dealer-gamma footprint -
 	// largest |NetGex| strikes with their OI breakdown.
 	TopStrikes []StockSummaryTopStrike `json:"top_strikes"`
 	// OiWeightedDte is the OI-weighted average days-to-expiry across the
-	// chain — positioning-duration metric.
+	// chain - positioning-duration metric.
 	OiWeightedDte *float64 `json:"oi_weighted_dte"`
 }
 
-// StockSummaryInterpretation holds the verbal Greek-regime narratives — safe
+// StockSummaryInterpretation holds the verbal Greek-regime narratives - safe
 // to surface verbatim in customer-facing UIs.
 type StockSummaryInterpretation struct {
 	// Gamma is the gamma-regime narrative
-	// (e.g. "Dealers long gamma — moves dampened, mean reversion likely").
+	// (e.g. "Dealers long gamma - moves dampened, mean reversion likely").
 	Gamma string `json:"gamma"`
 	// Vanna is the vanna-regime narrative.
 	Vanna string `json:"vanna"`
@@ -231,12 +231,12 @@ type StockSummaryInterpretation struct {
 type StockSummaryHedgingMove struct {
 	// DealerShares is the estimated MAGNITUDE of underlying shares dealers
 	// must trade to remain delta-neutral if spot moved by 1%. Always
-	// non-negative on this endpoint — see Direction for the sign.
+	// non-negative on this endpoint - see Direction for the sign.
 	DealerShares *float64 `json:"dealer_shares"`
-	// Direction is the lowercase signed label — "buy" or "sell". Combine
+	// Direction is the lowercase signed label - "buy" or "sell". Combine
 	// with DealerShares to recover the signed flow.
 	Direction string `json:"direction"`
-	// NotionalUsd is DealerShares × current_spot — the dollar size of the
+	// NotionalUsd is DealerShares × current_spot - the dollar size of the
 	// hedge.
 	NotionalUsd *float64 `json:"notional_usd"`
 }
@@ -261,7 +261,7 @@ type StockSummaryExposureZeroDte struct {
 	Expiration *string `json:"expiration"`
 }
 
-// StockSummaryTopStrike is one row in Exposure.TopStrikes — the largest
+// StockSummaryTopStrike is one row in Exposure.TopStrikes - the largest
 // |NetGex| strikes with their OI breakdown.
 type StockSummaryTopStrike struct {
 	// Strike is the strike price.
@@ -278,7 +278,7 @@ type StockSummaryTopStrike struct {
 
 // StockSummaryMacro is the macro-context block.
 //
-// Each field is independently nullable — when an external data source (CBOE
+// Each field is independently nullable - when an external data source (CBOE
 // VIX/VVIX/SKEW/MOVE feed, Polygon SPX, FRED) is unavailable, the
 // corresponding field is nil while the rest of the response is unaffected.
 type StockSummaryMacro struct {
@@ -339,7 +339,7 @@ type StockSummaryVixTermLevels struct {
 
 // StockSummaryVixFutures is the VIX-futures basis block.
 //
-// IMPORTANT: Basis on this endpoint is APPROXIMATED from VIX3M vs VIX spot —
+// IMPORTANT: Basis on this endpoint is APPROXIMATED from VIX3M vs VIX spot -
 // it is NOT computed from actual front-month VIX-futures prices. Treat as a
 // proxy.
 type StockSummaryVixFutures struct {

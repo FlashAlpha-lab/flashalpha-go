@@ -2,11 +2,11 @@ package flashalpha
 
 // Typed response models for the reference-data endpoints:
 //
-//   - GET /v1/tickers           — all available stock tickers (Free+)
-//   - GET /v1/symbols           — currently queried symbols with live data
-//   - GET /v1/options/{ticker}  — option chain metadata (expirations + strikes)
+//   - GET /v1/tickers           - all available stock tickers (Free+)
+//   - GET /v1/symbols           - currently queried symbols with live data
+//   - GET /v1/options/{ticker}  - option chain metadata (expirations + strikes)
 //
-// Each endpoint returns a flat top-level object — there are no nested
+// Each endpoint returns a flat top-level object - there are no nested
 // sub-blocks beyond the option-chain expiration rows. All fields are populated
 // on success.
 
@@ -45,7 +45,7 @@ type SymbolsResponse struct {
 
 // ── /v1/options/{ticker} ─────────────────────────────────────────────────────
 
-// OptionsExpiration is one expiration row from the options-meta endpoint —
+// OptionsExpiration is one expiration row from the options-meta endpoint -
 // an expiration date plus the list of listed strikes for that expiry.
 type OptionsExpiration struct {
 	// Expiration is the option expiration date (YYYY-MM-DD).
@@ -56,7 +56,7 @@ type OptionsExpiration struct {
 
 // OptionsResponse is the typed body of GET /v1/options/{ticker}.
 //
-// Lightweight option-chain metadata — the listed expirations and per-expiry
+// Lightweight option-chain metadata - the listed expirations and per-expiry
 // strike grids. ExpirationCount equals len(Expirations); TotalContracts is
 // the sum of len(Expirations[i].Strikes) over all expiries.
 type OptionsResponse struct {

@@ -2,11 +2,12 @@
 
 Official Go client for the [FlashAlpha](https://flashalpha.com/?utm_source=github&utm_medium=readme&utm_campaign=repo-flashalpha-go&utm_content=intro) options analytics API.
 
-FlashAlpha delivers institutional-grade options analytics including a **live
-options screener** (filter/rank symbols by GEX, VRP, IV, greeks, harvest scores,
-and custom formulas), gamma exposure (GEX), delta exposure (DEX), vanna and
-charm exposure, volatility surfaces, 0DTE analytics, and Black-Scholes-Merton
-pricing utilities — all via a simple REST API.
+The FlashAlpha API computes options analytics on demand: gamma exposure (GEX) by
+strike, dealer positioning levels (call wall, put wall, gamma flip), delta exposure
+(DEX), vanna and charm exposure, options Greeks, implied volatility surfaces, max
+pain, 0DTE analytics, the options chain, and a **live options screener**
+(filter/rank symbols by GEX, VRP, IV, greeks, harvest scores, and custom formulas).
+This client calls it from Go with typed responses and no external dependencies.
 
 The module also ships `flashalpha`, a command-line tool for gamma exposure (GEX), key
 levels (call wall, put wall, gamma flip), option Greeks, implied volatility (IV), max pain
@@ -308,12 +309,16 @@ Max pain by expiration (5 of 12, earliest first)
 - Exit codes: `0` success, `1` API or network error, `2` usage error (including a missing
   `FLASHALPHA_API_KEY`).
 
-## sell-window: should you sell options today?
+## sell-window: sell or skip per expiry (SPY, QQQ, IWM)
 
-Option sellers get wiped out on a few bad days. sell-window tells you which days to stay out, and on the days it says sell, it hands you the trades: which expiry, which strikes and how to exit. Every session, for SPY, QQQ and IWM. More than 5 million backtests led to this one endpoint.
+`client.SellWindow(ctx, symbol)` returns one answer per session for SPY, QQQ and IWM
+(Growth or higher). It has four windows, one per listed expiry, each with an action of
+`sell`, `skip` or `unavailable`. A `sell` window lists candidate structures with their
+strikes, quotes, credit at mid and exit rule.
 
 ```go
 client := flashalpha.NewClient("YOUR_API_KEY")
+ctx := context.Background()
 answer, err := client.SellWindow(ctx, "SPY")
 if err != nil {
 	log.Fatal(err)
@@ -327,23 +332,13 @@ for _, window := range answer.Windows {
 }
 ```
 
-Each of the four windows (the same-day expiry, then the expiries closest to one week, two weeks and one month out) says `sell`, `skip` or `unavailable`. On a sell it lists the trades, with strikes, quotes and the exit rule. On a skip there is nothing to do.
+The windows are, in order, the same-day expiry, then the expiries closest to one week, two weeks and one month out. A `skip` or `unavailable` window has no candidates. Any symbol other than SPY, QQQ or IWM returns every window as `unavailable`. The answer is set from the previous session's close and stays fixed for the session.
 
-| Backtest, 2018 to 2026 | Following sell-window | Selling the same trades every day |
-|---|---|---|
-| Max drawdown at the same trade size | $255k | $959k |
-| Worst month at the same trade size | -$171k | -$307k |
-| Sharpe ratio | 0.76 | 0.61 |
-| Total P&L at the same max drawdown | $3.55M | $2.32M |
-| Worst day at the same max drawdown | -$258k | -$385k |
-
-Cut the risk or earn more. Keep your trade size and the deepest drawdown falls 73%. Or size up about 3.8 times, until the deepest drawdown matches, and you earn 53% more. These are two separate choices, not one result.
-
-**Plans:** Live answers need Basic or higher through November 2026, and Growth or higher from December 1, 2026. Backtesting past sessions needs Growth or higher: Growth covers the last 12 months, Alpha the full archive. Backtest with [flashalpha-historical-go](https://github.com/FlashAlpha-lab/flashalpha-historical-go).
+**Plans:** Live answers need Growth or higher (Basic or higher through November 2026). Past sessions are on the historical API with [flashalpha-historical-go](https://github.com/FlashAlpha-lab/flashalpha-historical-go): Growth covers the last 12 months, Alpha any past session.
 
 **Read more:** [API docs](https://flashalpha.com/docs/lab-api-strategies-sell-window?utm_source=github&utm_medium=readme&utm_campaign=repo-flashalpha-go&utm_content=sell-window) | [trading guide](https://flashalpha.com/articles/complete-guide-trading-sell-window-spy-qqq-iwm?utm_source=github&utm_medium=readme&utm_campaign=repo-flashalpha-go&utm_content=sell-window) | [every backtested trade](https://flashalpha.com/articles/sell-window-backtest-every-trade-2018-2026?utm_source=github&utm_medium=readme&utm_campaign=repo-flashalpha-go&utm_content=sell-window) | [sell-window in depth](https://github.com/FlashAlpha-lab/flashalpha-go/blob/main/docs/sell-window.md) | [plans](https://flashalpha.com/pricing?utm_source=github&utm_medium=readme&utm_campaign=repo-flashalpha-go&utm_content=sell-window) | [live forward test on Discord](https://discord.gg/UtH22J8df2)
 
-*Backtest on SPY, QQQ and IWM, January 2018 to October 2026, at halfway fills and $1 per contract. At one contract set per signal, following it made $945,541 on 20,883 trades; selling every day made $2,321,150 on 56,975. At 3.76 times the contracts, both fell $958,924 at their deepest, and the worst month was -$642,135 against -$307,241. Past results do not guarantee future returns, and short options can lose more than the premium collected. The skip call applies to new trades, so it cannot protect open positions from a sudden shock. This is data, not investment advice.*
+*Short options can lose more than the premium collected. The skip action applies to new trades, so it does not cover open positions. This is data, not investment advice.*
 
 ## Expiry impact and strike dependency (SPY, QQQ)
 
@@ -359,6 +354,7 @@ Two Growth+ views of how much of the current gamma concentration rests on one ex
 
 ```go
 client := flashalpha.NewClient("YOUR_API_KEY")
+ctx := context.Background()
 
 // Exclude the nearest active expiry (or pick one with WithExpiryImpactExpiry).
 impact, err := client.ExpiryImpact(ctx, "SPY", flashalpha.WithExpiryImpactLimit(5))
@@ -460,11 +456,11 @@ Full reference: [flashalpha.com/docs/lab-api-overview#response-envelope](https:/
 methodology whitepaper at [flashalpha.com/methodology#freshness-reporting](https://flashalpha.com/methodology?utm_source=github&utm_medium=readme&utm_campaign=repo-flashalpha-go&utm_content=data-as-of#freshness-reporting).
 ## Strategy signals, earnings, and structures
 
-The SDK covers the full FlashAlpha analytics surface — actionable **strategy
+The SDK covers the full FlashAlpha analytics surface - **strategy
 signals**, **earnings analytics**, and multi-leg **structure** pricing:
 
 ```go
-// Strategy signal — one typed decision envelope (StrategyDecisionResponse)
+// Strategy signal - one typed decision envelope (StrategyDecisionResponse)
 // shared by all 10 strategy endpoints. Vol carry requires Alpha+.
 sig, err := client.StrategyVolCarry(ctx, "SPY",
     flashalpha.WithStrategyMinCredit(0.50),
@@ -475,15 +471,17 @@ if err != nil {
 fmt.Printf("%s: decision=%s score=%d regime=%s\n",
     sig.Strategy, sig.Decision, sig.Score, sig.Regime)
 
-// Earnings — straddle-implied expected move into the print
+// Earnings - straddle-implied expected move into the print
 em, err := client.EarningsExpectedMoveTyped(ctx, "NVDA")
 if err != nil {
     log.Fatal(err)
 }
-fmt.Printf("earnings on %s, expected move block: %+v\n",
-    em.EarningsDate, em.ExpectedMove)
+if em.ExpectedMove != nil && em.ExpectedMove.EarningsImpliedPct != nil {
+    fmt.Printf("earnings on %s, earnings-implied move: %.2f%%\n",
+        em.EarningsDate, *em.ExpectedMove.EarningsImpliedPct)
+}
 
-// Multi-leg structure — payoff curve for an arbitrary spread (pure math)
+// Multi-leg structure - payoff curve for an arbitrary spread (pure math)
 pnl, err := client.StructurePnlTyped(ctx, flashalpha.StructurePnlRequest{
     Legs: []flashalpha.StructurePnlLeg{
         {Action: "buy", Type: "call", Strike: 455, Premium: 6.20, Quantity: 1},
@@ -493,8 +491,10 @@ pnl, err := client.StructurePnlTyped(ctx, flashalpha.StructurePnlRequest{
 if err != nil {
     log.Fatal(err)
 }
-fmt.Printf("breakevens=%v max_profit=%v max_loss=%v\n",
-    pnl.Breakevens, pnl.MaxProfit, pnl.MaxLoss)
+fmt.Printf("breakevens=%v\n", pnl.Breakevens)
+if pnl.MaxProfit != nil && pnl.MaxLoss != nil {
+    fmt.Printf("max_profit=%.2f max_loss=%.2f\n", *pnl.MaxProfit, *pnl.MaxLoss)
+}
 ```
 
 ## Authentication
@@ -506,16 +506,16 @@ key at [flashalpha.com](https://flashalpha.com/?utm_source=github&utm_medium=rea
 client := flashalpha.NewClient(os.Getenv("FLASHALPHA_API_KEY"))
 ```
 
-To override the base URL (for testing or staging):
+To override the base URL (for testing, for example against a local test server):
 
 ```go
-client := flashalpha.NewClientWithURL(apiKey, "https://staging.flashalpha.com")
+client := flashalpha.NewClientWithURL(apiKey, server.URL)
 ```
 
 ## All Methods
 
 All methods take `context.Context` as the first argument and return
-`(map[string]interface{}, error)`.
+`(map[string]interface{}, error)` unless a row names a typed return value.
 
 ### Exposure Analytics
 
@@ -530,14 +530,14 @@ All methods take `context.Context` as the first argument and return
 | `Narrative(ctx, symbol)` | Verbal narrative analysis of exposure | Growth+ |
 | `ZeroDte(ctx, symbol, ...ZeroDteOption)` | 0DTE regime, expected move, pin risk (`WithZeroDteExpiry` targets 1DTE/2DTE/any expiry) | Growth+ |
 | `MaxPain(ctx, symbol, ...MaxPainOption)` | Max pain analysis with dealer alignment, pain curve, pin probability | Basic+ |
-| `ExposureSheet(ctx, symbol, ...ExposureSheetOption)` | Full per-strike exposure sheet — net GEX/DEX/VEX/CHEX by strike (`WithSheetExpiration`, `WithSheetMinOI`) | Growth+ |
-| `ExposureTermStructure(ctx, symbol)` | Dealer exposure bucketed by DTE — gamma/vanna/charm term structure | Growth+ |
+| `ExposureSheet(ctx, symbol, ...ExposureSheetOption)` | Full per-strike exposure sheet - net GEX/DEX/VEX/CHEX by strike (`WithSheetExpiration`, `WithSheetMinOI`) | Growth+ |
+| `ExposureTermStructure(ctx, symbol)` | Dealer exposure bucketed by DTE - gamma/vanna/charm term structure | Growth+ |
 | `ExposureBasket(ctx, symbols, ...BasketOption)` | Aggregate dealer exposure across a custom basket (`WithBasketWeights`) | Growth+ |
 | `ExposureOiDiff(ctx, symbol, ...OiDiffOption)` | Day-over-day open-interest change by strike, top movers (`WithOiDiffTopN`) | Growth+ |
 | `ExpiryImpact(ctx, symbol, ...ExpiryImpactOption)` | Compares the current SPY or QQQ gamma distribution with the same captured inputs after excluding one expiry (`WithExpiryImpactExpiry`, `WithExpiryImpactLimit`). Returns `*ExpiryImpactResponse` | Growth+ |
 | `StrikeDependency(ctx, symbol, strike)` | Attributes the gamma at one exact observed SPY or QQQ strike to its expiries: does the level depend on a single maturity? Returns `*StrikeDependencyResponse` | Growth+ |
 
-### Flow (live, simulation-aware) — Growth+ (raw tape, unusual-flow signals, OI simulator state & the full live bundle are Alpha)
+### Flow (live, simulation-aware) - Growth+ (raw tape, unusual-flow signals, OI simulator state & the full live bundle are Alpha)
 
 Each method has a strongly-typed `*Typed` variant (e.g. `FlowLevelsTyped`).
 
@@ -603,7 +603,7 @@ structure, risk). Tunable via `WithStrategyExpiry`, `WithStrategyMinOpenInterest
 | `StrategySkew(ctx, symbol, ...)` | Skew steepness / risk-reversal signal | Growth+ |
 | `StrategyTermStructure(ctx, symbol)` | Term-structure (contango/backwardation) signal | Growth+ |
 | `StrategyTailPricing(ctx, symbol, ...)` | Tail / convexity pricing signal | Growth+ |
-| `SellWindow(ctx, symbol)` | sell-window: should you sell options today? Sell or skip per expiry, with the trades to place (SPY, QQQ, IWM). Returns `*SellWindowResponse` | Basic+ through Nov 2026, then Growth+ |
+| `SellWindow(ctx, symbol)` | sell-window: sell, skip or unavailable per expiry, with candidate structures on a sell (SPY, QQQ, IWM). Returns `*SellWindowResponse` | Growth+ |
 
 ### Earnings Analytics
 
@@ -656,29 +656,29 @@ structure, risk). Tunable via `WithStrategyExpiry`, `WithStrategyMinOpenInterest
 |---|---|---|
 | `Volatility(ctx, symbol)` | Comprehensive volatility analysis | Growth+ |
 | `AdvVolatility(ctx, symbol)` | SVI parameters, variance surface, arbitrage detection | Alpha+ |
-| `Vrp(ctx, symbol, ...VrpOption)` | Variance risk premium analytics — IV vs RV spread, gamma/vanna conditioning, strategy scores. Returns typed `*VrpResponse` with nested `Vrp.ZScore`, `Regime.NetGex`, `GexConditioned.HarvestScore`, `Directional.DownsideVrp`/`UpsideVrp`. `WithVrpDate` requests a historical session. | Alpha+ |
+| `Vrp(ctx, symbol, ...VrpOption)` | Variance risk premium analytics - IV vs RV spread, gamma/vanna conditioning, strategy scores. Returns typed `*VrpResponse` with nested `Vrp.ZScore`, `Regime.NetGex`, `GexConditioned.HarvestScore`, `Directional.DownsideVrp`/`UpsideVrp`. `WithVrpDate` requests a historical session. | Alpha+ |
 | `VrpHistory(ctx, symbol, ...VrpHistoryOption)` | Variance-risk-premium time series (`WithVrpHistoryDays`) | Alpha+ |
 | `ExpectedMove(ctx, symbol, ...ExpectedMoveOption)` | Straddle-implied expected move (`WithExpectedMoveExpiry`) | Basic+ |
-| `Liquidity(ctx, symbol)` | Options liquidity profile — spreads, depth, volume/OI quality | Growth+ |
+| `Liquidity(ctx, symbol)` | Options liquidity profile - spreads, depth, volume/OI quality | Growth+ |
 | `SkewTerm(ctx, symbol)` | Skew + term-structure grid (25-delta risk reversals across expiries) | Growth+ |
 | `SpotVolCorrelation(ctx, symbol)` | Spot-vol correlation / leverage effect estimate | Growth+ |
 | `Dispersion(ctx, index, symbols, ...DispersionOption)` | Index vs single-name dispersion / correlation trade analytics (`WithDispersionWeights`, `WithDispersionHorizonDays`) | Alpha+ |
-| `RealizedVolatility(ctx, symbol)` | Range-based realized vol estimators (close-to-close, Parkinson, Garman-Klass, Rogers-Satchell, Yang-Zhang) over 10/20/30-day windows | Alpha+ |
-| `VolatilityForecast(ctx, symbol, ...VolatilityForecastOption)` | Conditional vol forecasts — EWMA, HAR-RV, and GARCH(1,1) MLE term structure (`WithForecastDist`) | Alpha+ |
+| `RealizedVolatility(ctx, symbol)` | Range-based realized vol estimators (close-to-close, Parkinson, Garman-Klass, Rogers-Satchell, Yang-Zhang) over 10/20/30-day windows. Returns `*RealizedVolatilityResponse` | Alpha+ |
+| `VolatilityForecast(ctx, symbol, ...VolatilityForecastOption)` | Conditional vol forecasts - EWMA, HAR-RV, and GARCH(1,1) MLE term structure (`WithForecastDist`). Returns `*VolatilityForecastResponse` | Alpha+ |
 
 ### Macro and Universe
 
 | Method | Description | Plan |
 |---|---|---|
-| `VixState(ctx)` | VIX regime state — level, term structure, percentile, contango/backwardation | Growth+ |
+| `VixState(ctx)` | VIX regime state - level, term structure, percentile, contango/backwardation | Growth+ |
 | `Universe(ctx, ...UniverseOption)` | Ranked tradable universe snapshot (`WithUniverseSort`, `WithUniverseLimit`) | Public |
 
 ### Reference Data
 
 | Method | Description | Plan |
 |---|---|---|
-| `Screener(ctx, ScreenerRequest)` | Live options screener — filter/rank by GEX, VRP, IV, greeks, harvest score, custom formulas | Growth+ |
-| `ScreenerFields(ctx)` | Discoverable list of screener fields + operators (build queries dynamically) | Free+ |
+| `Screener(ctx, ScreenerRequest)` | Live options screener - filter/rank by GEX, VRP, IV, greeks, harvest score, custom formulas | Growth+ |
+| `ScreenerFields(ctx)` | Discoverable list of screener fields + operators (build queries dynamically) | Growth+ |
 | `Tickers(ctx)` | All available stock tickers | Free+ |
 | `Options(ctx, ticker)` | Option chain metadata (expirations + strikes) | Free+ |
 | `Symbols(ctx)` | Currently queried symbols with live data | Free+ |
@@ -810,19 +810,19 @@ _, err = client.Gex(ctx, "SPY") // GEX across all expiries needs Growth
 if err != nil {
     switch e := err.(type) {
     case *flashalpha.AuthenticationError:
-        // HTTP 401 — invalid or missing API key
+        // HTTP 401 - invalid or missing API key
         fmt.Println("auth error:", e.Message)
     case *flashalpha.TierRestrictedError:
-        // HTTP 403 — endpoint requires a higher plan
+        // HTTP 403 - endpoint requires a higher plan
         fmt.Printf("need %s plan, have %s\n", e.RequiredPlan, e.CurrentPlan)
     case *flashalpha.NotFoundError:
-        // HTTP 404 — symbol or resource not found
+        // HTTP 404 - symbol or resource not found
         fmt.Println("not found:", e.Message)
     case *flashalpha.RateLimitError:
-        // HTTP 429 — rate limit exceeded
+        // HTTP 429 - rate limit exceeded
         fmt.Printf("rate limited, retry after %d seconds\n", e.RetryAfter)
     case *flashalpha.ServerError:
-        // HTTP 5xx — API-side error
+        // HTTP 5xx - API-side error
         fmt.Println("server error:", e.StatusCode)
     case *flashalpha.APIError:
         // any other non-200 status
@@ -874,14 +874,14 @@ MIT. See [LICENSE](LICENSE).
 
 ## Links
 
-- [FlashAlpha](https://flashalpha.com/?utm_source=github&utm_medium=readme&utm_campaign=repo-flashalpha-go&utm_content=links) — API keys, docs, pricing
+- [FlashAlpha](https://flashalpha.com/?utm_source=github&utm_medium=readme&utm_campaign=repo-flashalpha-go&utm_content=links) - API keys, docs, pricing
 - [API Documentation](https://flashalpha.com/docs/lab-api-overview?utm_source=github&utm_medium=readme&utm_campaign=repo-flashalpha-go&utm_content=links)
-- [Examples](https://github.com/FlashAlpha-lab/flashalpha-examples) — runnable tutorials
-- [GEX Explained](https://github.com/FlashAlpha-lab/gex-explained) — gamma exposure theory and code
+- [Examples](https://github.com/FlashAlpha-lab/flashalpha-examples) - runnable tutorials
+- [GEX Explained](https://github.com/FlashAlpha-lab/gex-explained) - gamma exposure theory and code
 - [TradingView GEX by FlashAlpha](https://github.com/FlashAlpha-lab/tradingview-gex-flashalpha) - call wall, put wall, gamma flip and max pain on a live candlestick chart
-- [0DTE Options Analytics](https://github.com/FlashAlpha-lab/0dte-options-analytics) — 0DTE pin risk, expected move, dealer hedging
-- [Volatility Surface Python](https://github.com/FlashAlpha-lab/volatility-surface-python) — SVI calibration, variance swap, skew analysis
-- [Awesome Options Analytics](https://github.com/FlashAlpha-lab/awesome-options-analytics) — curated resource list
+- [0DTE Options Analytics](https://github.com/FlashAlpha-lab/0dte-options-analytics) - 0DTE pin risk, expected move, dealer hedging
+- [Volatility Surface Python](https://github.com/FlashAlpha-lab/volatility-surface-python) - SVI calibration, variance swap, skew analysis
+- [Awesome Options Analytics](https://github.com/FlashAlpha-lab/awesome-options-analytics) - curated resource list
 
 ## What the paid tiers unlock
 

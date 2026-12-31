@@ -2,10 +2,10 @@ package flashalpha
 
 // Typed response models for the per-strike exposure endpoints:
 //
-//   - GET /v1/exposure/gex/{symbol}   — gamma exposure (Gex)
-//   - GET /v1/exposure/dex/{symbol}   — delta exposure (Dex)
-//   - GET /v1/exposure/vex/{symbol}   — vanna exposure (Vex)
-//   - GET /v1/exposure/chex/{symbol}  — charm exposure (Chex)
+//   - GET /v1/exposure/gex/{symbol}   - gamma exposure (Gex)
+//   - GET /v1/exposure/dex/{symbol}   - delta exposure (Dex)
+//   - GET /v1/exposure/vex/{symbol}   - vanna exposure (Vex)
+//   - GET /v1/exposure/chex/{symbol}  - charm exposure (Chex)
 //
 // Each endpoint returns a per-strike breakdown of dealer-net greek exposure
 // in dollars (gamma / delta / vanna / charm) plus a top-level net total. Use

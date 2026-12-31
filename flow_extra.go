@@ -2,9 +2,9 @@ package flashalpha
 
 // Typed models + client methods for the additional flow surfaces:
 //
-//   - FlowDealerPremium     — GET /v1/flow/options/{symbol}/dealer-premium   (Alpha+)
-//   - FlowStockBars         — GET /v1/flow/stocks/{symbol}/bars              (Alpha+)
-//   - Zero-DTE Flow group   — GET /v1/flow/zero-dte/{snapshot,series,
+//   - FlowDealerPremium     - GET /v1/flow/options/{symbol}/dealer-premium   (Alpha+)
+//   - FlowStockBars         - GET /v1/flow/stocks/{symbol}/bars              (Alpha+)
+//   - Zero-DTE Flow group   - GET /v1/flow/zero-dte/{snapshot,series,
 //                              hedge-flow,heatmap,strike-flow}/{symbol}       (Growth+/Alpha+)
 //
 // Every untyped method returns map[string]interface{}; the *Typed wrappers
@@ -197,7 +197,7 @@ func zeroDteFlowConfigFrom(opts []ZeroDteFlowOption) *zeroDteFlowConfig {
 	return cfg
 }
 
-// FlowZeroDteSnapshot returns the current live 0DTE shape — the same fields as
+// FlowZeroDteSnapshot returns the current live 0DTE shape - the same fields as
 // ZeroDte plus a flow_direction block (settled vs live net GEX, flow GEX
 // adjustment, amplifying/dampening label). Requires Growth+. Untyped because it
 // returns the full 0DTE payload; access flow_direction via the map. Optional:
@@ -288,7 +288,7 @@ type ZeroDteSeriesResponse struct {
 	Bars       []ZeroDteSeriesBar `json:"bars"`
 }
 
-// FlowZeroDteSeries returns an intraday time series of today's 0DTE flow — one
+// FlowZeroDteSeries returns an intraday time series of today's 0DTE flow - one
 // bar per sampled interval (net GEX/DEX, gamma flip, walls, magnet, pin score,
 // regime, ATM IV, charm, cumulative hedge-flow). Requires Growth+. Optional:
 // WithZeroDteFlowBar (30s/1m/5m/15m), WithZeroDteFlowMinutes.
@@ -337,7 +337,7 @@ type ZeroDteHedgeFlowResponse struct {
 }
 
 // FlowZeroDteHedgeFlow returns the estimated dealer hedge-flow time series for
-// today's 0DTE chain — signed delta-dollars, per-bar and running cumulative —
+// today's 0DTE chain - signed delta-dollars, per-bar and running cumulative -
 // projectable to calls / puts / all. Requires Growth+. Optional:
 // WithZeroDteFlowSide, WithZeroDteFlowBar, WithZeroDteFlowMinutes.
 func (c *Client) FlowZeroDteHedgeFlow(ctx context.Context, symbol string, opts ...ZeroDteFlowOption) (map[string]interface{}, error) {
@@ -394,7 +394,7 @@ type ZeroDteHeatmapResponse struct {
 }
 
 // FlowZeroDteHeatmap returns the per-strike value matrix over today's 0DTE
-// session — the data behind a strike × time heatmap. Requires Alpha+. Optional:
+// session - the data behind a strike × time heatmap. Requires Alpha+. Optional:
 // WithZeroDteFlowMetric (gex/dex/vex/chex/oi/signed_flow), WithZeroDteFlowMode
 // (raw/delta), WithZeroDteFlowBar (1m only), WithZeroDteFlowMinutes.
 func (c *Client) FlowZeroDteHeatmap(ctx context.Context, symbol string, opts ...ZeroDteFlowOption) (map[string]interface{}, error) {
@@ -454,7 +454,7 @@ type ZeroDteStrikeFlowResponse struct {
 }
 
 // FlowZeroDteStrikeFlow returns per-strike signed aggressor flow over today's
-// 0DTE session — signed delta-dollars, signed gamma-dollars, and contract count
+// 0DTE session - signed delta-dollars, signed gamma-dollars, and contract count
 // per bar and strike. Requires Alpha+. Optional: WithZeroDteFlowBar (1m only),
 // WithZeroDteFlowMinutes.
 func (c *Client) FlowZeroDteStrikeFlow(ctx context.Context, symbol string, opts ...ZeroDteFlowOption) (map[string]interface{}, error) {
@@ -500,7 +500,7 @@ type ZeroDteLeaderboardResponse struct {
 	Entries    []ZeroDteLeaderboardEntry `json:"entries"`
 }
 
-// FlowZeroDteLeaderboard returns the cross-symbol 0DTE-flow leaderboard — the
+// FlowZeroDteLeaderboard returns the cross-symbol 0DTE-flow leaderboard - the
 // top-N symbols ranked by a chosen intraday metric. Cross-symbol, so it takes no
 // symbol path segment. Requires Alpha+. Optional: WithZeroDteFlowMetric
 // (heat/pin_risk/abs_flow/charm_intensity), WithZeroDteFlowN (1–100).

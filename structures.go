@@ -2,8 +2,8 @@ package flashalpha
 
 // Pure-math multi-leg structure utilities (POST, Basic+):
 //
-//   - StructurePnl    — POST /v1/structures/pnl     — at-expiry P&L curve, breakevens, max P/L
-//   - StructureGreeks — POST /v1/structures/greeks  — aggregate BSM Greeks across legs
+//   - StructurePnl    - POST /v1/structures/pnl     - at-expiry P&L curve, breakevens, max P/L
+//   - StructureGreeks - POST /v1/structures/greeks  - aggregate BSM Greeks across legs
 //
 // Every result is a deterministic function of the legs supplied: no
 // market-data lookup, no symbol resolution, no live IV.
@@ -23,7 +23,7 @@ type StructurePnlLeg struct {
 }
 
 // StructurePnlRequest is the request body for POST /v1/structures/pnl.
-// Legs must be non-empty. MinUnderlying/MaxUnderlying/Points are optional —
+// Legs must be non-empty. MinUnderlying/MaxUnderlying/Points are optional -
 // when omitted the curve range is derived from the leg strikes ±30% and Points
 // defaults to 81.
 type StructurePnlRequest struct {
@@ -33,7 +33,7 @@ type StructurePnlRequest struct {
 	Points        *int              `json:"points,omitempty"`
 }
 
-// StructureGreeksLeg is one leg of a Greeks structure — each carries its own
+// StructureGreeksLeg is one leg of a Greeks structure - each carries its own
 // expiry and impliedVol so calendars/diagonals aggregate correctly.
 type StructureGreeksLeg struct {
 	Action     string  `json:"action"`

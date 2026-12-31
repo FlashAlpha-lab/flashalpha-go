@@ -3,8 +3,8 @@ package flashalpha
 // Typed models + client methods for the range-based realized-volatility and
 // conditional-vol-forecast surfaces in the Volatility Analytics family:
 //
-//   - RealizedVolatility  — GET /v1/volatility/realized/{symbol}  (Alpha+)
-//   - VolatilityForecast  — GET /v1/volatility/forecast/{symbol}  (Alpha+)
+//   - RealizedVolatility  - GET /v1/volatility/realized/{symbol}  (Alpha+)
+//   - VolatilityForecast  - GET /v1/volatility/forecast/{symbol}  (Alpha+)
 //
 // Both decode directly into the structs below.
 
@@ -52,8 +52,8 @@ type RealizedVolatilityResponse struct {
 	Estimators      RealizedVolEstimators `json:"estimators"`
 }
 
-// RealizedVolatility returns range-based realized (historical) vol estimators —
-// close-to-close, Parkinson, Garman-Klass, Rogers-Satchell, and Yang-Zhang —
+// RealizedVolatility returns range-based realized (historical) vol estimators -
+// close-to-close, Parkinson, Garman-Klass, Rogers-Satchell, and Yang-Zhang -
 // each annualized over 10/20/30-day windows. Requires Alpha+.
 func (c *Client) RealizedVolatility(ctx context.Context, symbol string) (*RealizedVolatilityResponse, error) {
 	raw, err := c.get(ctx, "/v1/volatility/realized/"+seg(symbol), nil)
@@ -168,7 +168,7 @@ func WithForecastDist(dist string) VolatilityForecastOption {
 	return func(c *volatilityForecastConfig) { c.dist = dist }
 }
 
-// VolatilityForecast returns conditional-vol forecasts from three models —
+// VolatilityForecast returns conditional-vol forecasts from three models -
 // EWMA (RiskMetrics, lambda 0.94), HAR-RV, and a GARCH(1,1) MLE fit with a
 // per-horizon forecast term structure. Requires Alpha+. Optional:
 // WithForecastDist.

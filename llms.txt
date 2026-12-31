@@ -1,21 +1,19 @@
 # flashalpha-go
 
-> Official Go SDK for the [FlashAlpha](https://flashalpha.com) options analytics API — institutional-grade gamma exposure (GEX), delta exposure (DEX), vanna/charm exposure, 0DTE pin risk, max pain, variance risk premium (VRP), volatility surfaces, and a live options screener. One round-trip per analytic, typed Go response models, no external dependencies.
+> Official Go SDK for the [FlashAlpha](https://flashalpha.com) options analytics API: gamma exposure (GEX), dealer positioning levels, delta exposure (DEX), vanna/charm exposure, 0DTE pin risk, max pain, variance risk premium (VRP), volatility surfaces, and a live options screener. One round-trip per analytic, typed Go response models, no external dependencies.
 
-FlashAlpha is the analytics API for **options dealer flow**. The same numbers that drive intraday equity-index moves — net dealer GEX, the gamma flip, call/put walls, vanna/charm hedging — are exposed as REST endpoints with typed responses.
+FlashAlpha is the analytics API for **options dealer flow**. The same numbers that drive intraday equity-index moves - net dealer GEX, the gamma flip, call/put walls, vanna/charm hedging - are exposed as REST endpoints with typed responses.
 
 This SDK gives Go applications and AI agents direct access to that data. Every endpoint is one method call; the typed response models surface load-bearing fields (dealer-Greek aggregates, 0DTE pin scores, hedging-flow estimates, regime classifiers) with full doc comments so they're discoverable from `gopls` / `go doc` without leaving the editor.
 
 - **Install:** `go get github.com/FlashAlpha-lab/flashalpha-go` (Go 1.21+, no external deps)
-- **Sister SDK for replay:** `go get github.com/FlashAlpha-lab/flashalpha-historical-go` — same shape, point-in-time `at=` parameter
+- **Sister SDK for replay:** `go get github.com/FlashAlpha-lab/flashalpha-historical-go` - same shape, point-in-time `at=` parameter
 - **Sign up & API keys:** [https://flashalpha.com](https://flashalpha.com)
 - **Interactive playground:** [https://flashalpha.com/docs/playground](https://flashalpha.com/docs/playground)
 
-## sell-window: should you sell options today?
+## sell-window: sell or skip per expiry (SPY, QQQ, IWM)
 
-`client.SellWindow(ctx, symbol)` calls `GET /v1/strategies/sell-window/{symbol}`. Answers "should you sell options today?" every session for SPY, QQQ and IWM: sell, skip or unavailable for four listed expiries, with the trades to place on a sell (strikes, quotes, exit rule). More than 5 million backtests led to this endpoint. Own response shape (`SellWindowResponse`), not the strategy decision envelope. Live answers need Basic or higher through November 2026, and Growth or higher from December 1, 2026. Backtesting past sessions needs Growth or higher: Growth covers the last 12 months, Alpha the full archive.
-
-Backtest, 2018 to 2026, against selling the same trades every day: at the same trade size, max drawdown $255k vs $959k and Sharpe ratio 0.76 vs 0.61; sized to the same max drawdown, total P&L $3.55M vs $2.32M. These are two separate choices, not one result. Past results do not guarantee future returns, and this is data, not investment advice.
+`client.SellWindow(ctx, symbol)` calls `GET /v1/strategies/sell-window/{symbol}` and returns `*SellWindowResponse`: one answer per session for SPY, QQQ and IWM, with four windows (the same-day expiry, then the expiries closest to one week, two weeks and one month out). Each window has an action of `sell`, `skip` or `unavailable`; a `sell` window lists candidate structures with strikes, quotes, credit at mid and exit rule. Any other symbol returns every window as `unavailable`. Own response shape, not the strategy decision envelope. Live answers need Growth or higher (Basic or higher through November 2026). Past sessions are on the historical API: Growth covers the last 12 months, Alpha any past session. This is data, not investment advice.
 
 - Reference: https://github.com/FlashAlpha-lab/flashalpha-go/blob/main/docs/sell-window.md
 - API docs: https://flashalpha.com/docs/lab-api-strategies-sell-window
@@ -38,29 +36,29 @@ https://flashalpha.com/docs/lab-api-overview#response-envelope
 
 ## Key endpoints
 
-- `Gex(ctx, symbol, ...)` — per-strike gamma exposure (Free for one listed expiry after today with `WithExpiration`, Growth+ for the full chain).
-- `Dex / Vex / Chex(ctx, symbol, ...)` — per-strike delta / vanna / charm exposure (Basic+).
-- `ExposureSummary(ctx, symbol)` — net dealer Greeks, gamma flip, hedging estimates, 0DTE attribution, regime narrative (Growth+).
-- `ZeroDte(ctx, symbol, ...)` — same-day-expiry analytics: regime, expected move, pin risk, dealer hedging flow at +/- 10bp / 25bp / 50bp / 1pct, decay, vol context (Growth+).
-- `MaxPain(ctx, symbol, ...)` — max-pain strike, pain curve, OI breakdown, dealer-alignment overlay, pin probability (Basic+).
-- `Narrative(ctx, symbol)` — server-authored verbal summary of the regime + key levels + flow + outlook. Strings safe to surface verbatim in LLM tool responses (Growth+).
-- `ExposureLevels(ctx, symbol)` — compact key-level view: gamma flip, walls, magnet (Free for stocks, Basic for ETFs and indexes; the magnet needs Growth).
-- `StockSummary(ctx, symbol)` — composite snapshot: price, volatility, options flow, dealer exposure, macro context — one round-trip in lieu of five.
-- `Vrp(ctx, symbol)` — variance risk premium: implied-vs-realized vol spread, gamma/vanna conditioning, strategy scores. Returns typed `*VrpResponse` (Alpha+).
-- `Volatility / AdvVolatility(ctx, symbol)` — IV ladder, skew, term structure, SVI calibration, variance-swap pricing.
-- `Greeks / IV / Kelly(ctx, params)` — Black-Scholes-Merton calculator: theoretical price, full first/second/third-order greeks, implied vol from market price, Kelly-criterion sizing.
-- `Screener(ctx, request)` — live options screener — filter and rank by GEX, VRP, harvest scores, custom formulas (Growth: up to 50 symbols; Alpha: up to 300 symbols, plus formulas and harvest/dealer-flow-risk scores).
-- **Flow — live, simulation-aware (Growth+ and Alpha+):** intraday trade-tape-adjusted dealer exposure + scored unusual-flow signals + the raw options/stock flow feed. Analytics: `FlowLevels` / `FlowPinRisk` / `FlowSummary` / `FlowOi` / `FlowGex` / `FlowDex` / `FlowDealerRisk` / `FlowLive` — live gamma flip / walls / max pain, 0DTE pin score, flow direction + GEX shift, OI simulator state, flow-adjusted GEX/DEX, settled-vs-live dealer risk, all-in-one bundle (`FlowOi` and `FlowLive` need Alpha, the other six need Growth). Signals (Alpha+): `FlowSignals` / `FlowSignalsSummary` — scored per-print signals (block/sweep, NBBO aggressor, opening/closing bias, intent) with 0-100 score + chain enrichment, plus net bullish/bearish + opening/closing premium roll-up. `FlowDealerPremium` — net dealer option premium paid/received over a window (Alpha+). Raw (Alpha+): `FlowOptionRecent|Summary|Blocks|History|Cumulative`, the `FlowStock*` equivalents, `FlowStockBars` (intraday OHLCV stock-flow bars), and `FlowOptionsLeaderboard|Outliers` / `FlowStocksLeaderboard|Outliers`. Every method has a strongly-typed `*Typed` variant (e.g. `FlowLevelsTyped`).
-- **Zero-DTE Flow (Growth+/Alpha+):** intraday same-day-expiry flow analytics — `FlowZeroDteSnapshot` (exposure + live flow direction), `FlowZeroDteSeries` (GEX/DEX/pin time series), `FlowZeroDteHedgeFlow` (dealer hedging flow by side), `FlowZeroDteHeatmap` (strike×time gex/dex/vex/chex/oi/signed_flow heatmap), `FlowZeroDteStrikeFlow` (per-strike intraday signed flow).
+- `Gex(ctx, symbol, ...)` - per-strike gamma exposure (Free for one listed expiry after today with `WithExpiration`, Growth+ for the full chain).
+- `Dex / Vex / Chex(ctx, symbol, ...)` - per-strike delta / vanna / charm exposure (Basic+).
+- `ExposureSummary(ctx, symbol)` - net dealer Greeks, gamma flip, hedging estimates, 0DTE attribution, regime narrative (Growth+).
+- `ZeroDte(ctx, symbol, ...)` - same-day-expiry analytics: regime, expected move, pin risk, dealer hedging flow at +/- 10bp / 25bp / 50bp / 1pct, decay, vol context (Growth+).
+- `MaxPain(ctx, symbol, ...)` - max-pain strike, pain curve, OI breakdown, dealer-alignment overlay, pin probability (Basic+).
+- `Narrative(ctx, symbol)` - server-authored verbal summary of the regime + key levels + flow + outlook. Strings safe to surface verbatim in LLM tool responses (Growth+).
+- `ExposureLevels(ctx, symbol)` - compact key-level view: gamma flip, walls, magnet (Free for stocks, Basic for ETFs and indexes; the magnet needs Growth).
+- `StockSummary(ctx, symbol)` - composite snapshot: price, volatility, options flow, dealer exposure, macro context - one round-trip in lieu of five.
+- `Vrp(ctx, symbol)` - variance risk premium: implied-vs-realized vol spread, gamma/vanna conditioning, strategy scores. Returns typed `*VrpResponse` (Alpha+).
+- `Volatility / AdvVolatility(ctx, symbol)` - IV ladder, skew, term structure, SVI calibration, variance-swap pricing.
+- `Greeks / IV / Kelly(ctx, params)` - Black-Scholes-Merton calculator: theoretical price, full first/second/third-order greeks, implied vol from market price, Kelly-criterion sizing.
+- `Screener(ctx, request)` - live options screener - filter and rank by GEX, VRP, harvest scores, custom formulas (Growth or higher; some fields and formulas are Alpha-gated, and the response `meta.tier` names the tier the query ran under).
+- **Flow - live, simulation-aware (Growth+ and Alpha+):** intraday trade-tape-adjusted dealer exposure + scored unusual-flow signals + the raw options/stock flow feed. Analytics: `FlowLevels` / `FlowPinRisk` / `FlowSummary` / `FlowOi` / `FlowGex` / `FlowDex` / `FlowDealerRisk` / `FlowLive` - live gamma flip / walls / max pain, 0DTE pin score, flow direction + GEX shift, OI simulator state, flow-adjusted GEX/DEX, settled-vs-live dealer risk, all-in-one bundle (`FlowOi` and `FlowLive` need Alpha, the other six need Growth). Signals (Alpha+): `FlowSignals` / `FlowSignalsSummary` - scored per-print signals (block/sweep, NBBO aggressor, opening/closing bias, intent) with 0-100 score + chain enrichment, plus net bullish/bearish + opening/closing premium roll-up. `FlowDealerPremium` - net dealer option premium paid/received over a window (Alpha+). Raw (Alpha+): `FlowOptionRecent|Summary|Blocks|History|Cumulative`, the `FlowStock*` equivalents, `FlowStockBars` (intraday OHLCV stock-flow bars), and `FlowOptionsLeaderboard|Outliers` / `FlowStocksLeaderboard|Outliers`. Every method has a strongly-typed `*Typed` variant (e.g. `FlowLevelsTyped`).
+- **Zero-DTE Flow (Growth+/Alpha+):** intraday same-day-expiry flow analytics - `FlowZeroDteSnapshot` (exposure + live flow direction), `FlowZeroDteSeries` (GEX/DEX/pin time series), `FlowZeroDteHedgeFlow` (dealer hedging flow by side), `FlowZeroDteHeatmap` (strike×time gex/dex/vex/chex/oi/signed_flow heatmap), `FlowZeroDteStrikeFlow` (per-strike intraday signed flow).
 - **Exposure extras (Growth+):** `ExposureSheet` (full per-strike GEX/DEX/VEX/CHEX sheet), `ExposureTermStructure` (exposure by DTE bucket), `ExposureBasket` (aggregate exposure across a weighted basket), `ExposureOiDiff` (day-over-day OI change, top movers).
 - `ExpiryImpact(ctx, symbol, ...ExpiryImpactOption)` - Compares the current SPY or QQQ gamma distribution with the same captured inputs after excluding one expiry. Requires Growth or higher. Returns typed `*ExpiryImpactResponse`.
 - `StrikeDependency(ctx, symbol, strike)` - Attributes the gamma at one exact observed SPY or QQQ strike to its expiries: does the level depend on a single maturity? Requires Growth or higher. Returns typed `*StrikeDependencyResponse`.
-- **Volatility extras:** `Liquidity` (spreads/depth quality, Growth+), `SkewTerm` (skew + term-structure grid, Growth+), `SpotVolCorrelation` (leverage effect, Growth+), `ExpectedMove` (straddle-implied move, Basic+, `WithExpectedMoveExpiry`), `Dispersion` (index-vs-single-name correlation trade, Alpha+), `SurfaceSvi` (calibrated SVI surface params, Alpha+), `VrpHistory` (VRP time series, Alpha+), `RealizedVolatility` (range-based realized-vol estimators — close-to-close/Parkinson/Garman-Klass/Rogers-Satchell/Yang-Zhang over 10/20/30d, Alpha+), `VolatilityForecast` (EWMA + HAR-RV + GARCH(1,1) conditional-vol forecasts, Alpha+, `WithForecastDist`).
-- **Macro / universe:** `VixState` (VIX regime — level, term structure, percentile, contango/backwardation, Growth+), `Universe` (ranked tradable-universe snapshot, Public, `WithUniverseSort`/`WithUniverseLimit`).
+- **Volatility extras:** `Liquidity` (spreads/depth quality, Growth+), `SkewTerm` (skew + term-structure grid, Growth+), `SpotVolCorrelation` (leverage effect, Growth+), `ExpectedMove` (straddle-implied move, Basic+, `WithExpectedMoveExpiry`), `Dispersion` (index-vs-single-name correlation trade, Alpha+), `SurfaceSvi` (calibrated SVI surface params, Alpha+), `VrpHistory` (VRP time series, Alpha+), `RealizedVolatility` (range-based realized-vol estimators - close-to-close/Parkinson/Garman-Klass/Rogers-Satchell/Yang-Zhang over 10/20/30d, Alpha+), `VolatilityForecast` (EWMA + HAR-RV + GARCH(1,1) conditional-vol forecasts, Alpha+, `WithForecastDist`).
+- **Macro / universe:** `VixState` (VIX regime - level, term structure, percentile, contango/backwardation, Growth+), `Universe` (ranked tradable-universe snapshot, Public, `WithUniverseSort`/`WithUniverseLimit`).
 - **Strategy signals (Basic+/Growth+/Alpha+):** ten decision-style endpoints sharing ONE typed `StrategyDecisionResponse` envelope (decision = insufficient_data/avoid/neutral/candidate, score, confidence, regime, best_structures, why/avoid_if, data_quality): `StrategyFlowAnomaly`, `StrategyExpiryPositioning`, `StrategyZeroDte`, `StrategyDealerRegime`, `StrategyVolCarry`, `StrategyYieldEnhancement`, `StrategySurfaceAnomaly`, `StrategySkew`, `StrategyTermStructure`, `StrategyTailPricing`. Tune with `WithStrategyExpiry`, `WithStrategyMinOpenInterest`, `WithStrategyWingWidth`, `WithStrategyTargetShortDelta`/`TargetDelta`, `WithStrategyMaxWidth`, `WithStrategyMinCredit`, `WithStrategyStructure`, `WithStrategyExcludeEarningsBeforeExpiry`.
-- **Earnings analytics (Growth+/Alpha+):** `EarningsCalendar`, `EarningsExpectedMove`, `EarningsHistory`, `EarningsIvCrush`, `EarningsVrp`, `EarningsDealerPositioning`, `EarningsStrategies`, `EarningsScreener` — earnings-implied expected move, historical move vs implied, IV-crush, earnings VRP, dealer positioning into the print, suggested structures, and a rankable earnings screener.
-- **Multi-leg structures (Basic+, POST, pure-math):** `StructurePnl` (at-expiry payoff curve, breakevens, max profit/loss) and `StructureGreeks` (aggregate quantity-scaled, direction-signed position Greeks across legs/calendars/diagonals). Deterministic — no market-data lookup.
-- **Screener discovery:** `ScreenerFields` — enumerate screener fields + operators to build queries dynamically (Growth+).
+- **Earnings analytics (Growth+/Alpha+):** `EarningsCalendar`, `EarningsExpectedMove`, `EarningsHistory`, `EarningsIvCrush`, `EarningsVrp`, `EarningsDealerPositioning`, `EarningsStrategies`, `EarningsScreener` - earnings-implied expected move, historical move vs implied, IV-crush, earnings VRP, dealer positioning into the print, suggested structures, and a rankable earnings screener.
+- **Multi-leg structures (Basic+, POST, pure-math):** `StructurePnl` (at-expiry payoff curve, breakevens, max profit/loss) and `StructureGreeks` (aggregate quantity-scaled, direction-signed position Greeks across legs/calendars/diagonals). Deterministic - no market-data lookup.
+- **Screener discovery:** `ScreenerFields` - enumerate screener fields + operators to build queries dynamically (Growth+).
 
 ## Quick start
 
@@ -121,14 +119,14 @@ data below Growth. When a plan is too low, the API returns `403 tier_restricted`
 - **No key**: `Surface`, `Universe`, `Health`. Also `StockSummary`, which then returns the previous session's snapshot.
 - **Free** (5 requests a day, delayed data, about 250 tracked symbols): `ExposureLevels`, `StockQuote`, `StockSummary`, `Greeks`, `IV`, `Options`, `Tickers`, `Symbols`, `Account`, and `Gex` for one listed expiry after today.
 - **Basic** (250 a day, live data): adds ETFs and indexes, `Dex`, `Vex`, `Chex`, `MaxPain`, `ExpectedMove`, `StructurePnl`, `StructureGreeks`, `StrategyExpiryPositioning`.
-- **Growth** (10,000 a day): adds full-chain `Gex` (no expiry needed), same-day expiries, CME futures, `Screener` (up to 50 symbols) and the Historical API for the last 12 months (historical requests count toward the daily limit).
+- **Growth** (10,000 a day): adds full-chain `Gex` (no expiry needed), same-day expiries, CME futures, `Screener` and the Historical API for the last 12 months (historical requests count toward the daily limit).
   - Exposure: `ExposureSummary`, `Narrative`, `ZeroDte`, `ExposureSheet`, `ExposureTermStructure`, `ExposureBasket`, `ExposureOiDiff`, `ExpiryImpact`, `StrikeDependency`.
   - Volatility: `Volatility`, `Liquidity`, `SkewTerm`, `SpotVolCorrelation`, `VixState`.
   - Flow: `FlowLevels`, `FlowPinRisk`, `FlowSummary`, `FlowGex`, `FlowDex`, `FlowDealerRisk`, `FlowZeroDteSnapshot`, `FlowZeroDteSeries`, `FlowZeroDteHedgeFlow`.
   - Strategies: `SellWindow`, `StrategyFlowAnomaly`, `StrategyZeroDte`, `StrategyDealerRegime`, `StrategyYieldEnhancement`, `StrategySkew`, `StrategyTermStructure`, `StrategyTailPricing`.
   - Earnings: `EarningsCalendar`, `EarningsExpectedMove`, `EarningsHistory`, `EarningsIvCrush`.
   - Other: `OptionQuote`, `Kelly`, `ScreenerFields`.
-- **Alpha** (no daily limit): adds `Screener` up to 300 symbols with formulas, and the full Historical API archive since 2017.
+- **Alpha** (no daily limit): adds the Alpha-gated screener fields and formulas, and the full Historical API archive since 2017.
   - Volatility: `Vrp`, `VrpHistory`, `AdvVolatility`, `SurfaceSvi`, `RealizedVolatility`, `VolatilityForecast`, `Dispersion`.
   - Flow: `FlowOi`, `FlowLive`, `FlowSignals`, `FlowSignalsSummary`, `FlowDealerPremium`, `FlowStockBars`, `FlowZeroDteHeatmap`, `FlowZeroDteStrikeFlow`, and the trade tape (`FlowOption*`, `FlowOptions*`, `FlowStock*`, `FlowStocks*`).
   - Strategies: `StrategyVolCarry`, `StrategySurfaceAnomaly`.
@@ -148,7 +146,7 @@ Get a key at [https://flashalpha.com](https://flashalpha.com).
 
 ## Documentation
 
-- [README](README.md) — full method tables, examples, error types
+- [README](README.md) - full method tables, examples, error types
 - [API reference (docs/api.md)](docs/api.md)
 - [Interactive API playground](https://flashalpha.com/docs/playground)
 - [FlashAlpha docs](https://flashalpha.com/docs)

@@ -213,7 +213,7 @@ type VolatilityPutCallByMoneyness struct {
 }
 
 // VolatilityOiConcentration measures how concentrated open interest is at
-// the top strikes — useful for spotting pin candidates.
+// the top strikes - useful for spotting pin candidates.
 type VolatilityOiConcentration struct {
 	// Top3Pct is the % of total OI sitting in the top-3 strikes (0-100).
 	Top3Pct *float64 `json:"top_3_pct"`
@@ -234,7 +234,7 @@ type VolatilityHedgingScenario struct {
 	MovePct *float64 `json:"move_pct"`
 	// DealerShares is the magnitude (always non-negative) of dealer hedge.
 	DealerShares *float64 `json:"dealer_shares"`
-	// Direction is "buy" or "sell" — the signed direction of the hedge.
+	// Direction is "buy" or "sell" - the signed direction of the hedge.
 	Direction *string `json:"direction"`
 	// NotionalUsd is the dollar notional of DealerShares at current spot.
 	NotionalUsd *float64 `json:"notional_usd"`

@@ -2,7 +2,7 @@ package flashalpha
 
 // Typed response model for `GET /v1/adv_volatility/{symbol}` (Alpha+).
 //
-// Advanced volatility analytics — the parametric model layer on top of the
+// Advanced volatility analytics - the parametric model layer on top of the
 // raw IV grid:
 //   - SVI (stochastic volatility inspired) raw parameters per expiry,
 //   - forward prices implied by put-call parity,
@@ -11,8 +11,9 @@ package flashalpha
 //   - variance-swap fair values per expiry, and
 //   - second/third-order greek surfaces (vanna, charm, volga, speed).
 //
-// The grid surfaces (TotalVariance, ImpliedVol, and the four greek surfaces)
-// are dense float matrices indexed [moneyness_idx][expiry_idx]. Empty grids
+// TotalVariance and ImpliedVol are dense float matrices indexed
+// [expiry_idx][moneyness_idx]: rows are expiries, columns are moneyness. The
+// four greek surfaces span strikes and expiries (see AdvGreeksSurface). Empty grids
 // indicate insufficient data; per-row nullability follows the standard
 // pointer convention.
 //
@@ -85,27 +86,28 @@ type AdvForwardPrice struct {
 	Forward *float64 `json:"forward"`
 	// Spot is the underlying spot mid at AsOf.
 	Spot *float64 `json:"spot"`
-	// BasisPct is (Forward - Spot) / Spot * 100 — the % cost-of-carry / dividend basis.
+	// BasisPct is (Forward - Spot) / Spot * 100 - the % cost-of-carry / dividend basis.
 	BasisPct *float64 `json:"basis_pct"`
 }
 
-// AdvTotalVarianceSurface is the dense (moneyness × expiry) total-variance
+// AdvTotalVarianceSurface is the dense (expiry × moneyness) total-variance
 // and implied-vol surface.
 //
-// The TotalVariance and ImpliedVol matrices are float64[len(Moneyness)][len(Expiries)]
-// — outer index is moneyness, inner index is expiry. nil rows / nan cells
+// The TotalVariance and ImpliedVol matrices are float64[len(Expiries)][len(Moneyness)]:
+// the outer index is expiry, the inner index is moneyness. nil rows / nan cells
 // indicate gaps in the input grid.
 type AdvTotalVarianceSurface struct {
 	// Moneyness is the log-moneyness axis (k = ln(K/F)).
 	Moneyness []float64 `json:"moneyness"`
-	// Expiries are the expiration dates corresponding to the inner axis.
+	// Expiries are the expiration dates corresponding to the outer (row) axis.
 	Expiries []string `json:"expiries"`
 	// Tenors are the year-fraction tenors for each expiry (matches
-	// Expiries) — fractional (e.g. 0.00274 ≈ 1 day), so float64.
+	// Expiries). They are fractional (e.g. 0.00274 ≈ 1 day), so float64.
 	Tenors []float64 `json:"tenors"`
-	// TotalVariance is the (moneyness × expiry) total-variance grid.
+	// TotalVariance is the (expiry × moneyness) total-variance grid w(k,T).
 	TotalVariance [][]float64 `json:"total_variance"`
-	// ImpliedVol is the (moneyness × expiry) implied-vol grid (annualised %).
+	// ImpliedVol is the (expiry × moneyness) implied-vol grid (annualised %),
+	// sqrt(w/T) × 100.
 	ImpliedVol [][]float64 `json:"implied_vol"`
 }
 
@@ -133,11 +135,12 @@ type AdvVarianceSwapFairValue struct {
 	DaysToExpiry *int `json:"days_to_expiry"`
 	// FairVariance is the model-fair variance for a synthetic variance swap.
 	FairVariance *float64 `json:"fair_variance"`
-	// FairVol is sqrt(FairVariance) — the breakeven implied vol for the swap.
+	// FairVol is sqrt(FairVariance / T) × 100, with T the tenor in years: the
+	// annualised % breakeven implied vol for the swap.
 	FairVol *float64 `json:"fair_vol"`
 	// AtmIv is the at-the-money IV for this expiry (annualised %).
 	AtmIv *float64 `json:"atm_iv"`
-	// ConvexityAdjustment is FairVol - AtmIv — the curvature premium between
+	// ConvexityAdjustment is FairVol - AtmIv - the curvature premium between
 	// the IV smile and the variance-swap fair vol.
 	ConvexityAdjustment *float64 `json:"convexity_adjustment"`
 }
@@ -155,10 +158,10 @@ type AdvGreeksSurfaces struct {
 	Speed *AdvGreeksSurface `json:"speed"`
 }
 
-// AdvGreeksSurface is one greek surface — a dense (strike × expiry) grid.
+// AdvGreeksSurface is one greek surface - a dense (strike × expiry) grid.
 //
-// Values is float64[len(Strikes)][len(Expiries)] — outer index is strike,
-// inner index is expiry.
+// Values is float64[len(Strikes)][len(Expiries)]: the outer index is strike,
+// the inner index is expiry.
 type AdvGreeksSurface struct {
 	// Strikes is the strike axis (raw dollar strikes).
 	Strikes []float64 `json:"strikes"`

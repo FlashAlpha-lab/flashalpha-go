@@ -1,8 +1,8 @@
 // Package flashalpha provides a Go client for the FlashAlpha options analytics API.
 //
-// FlashAlpha delivers institutional-grade options analytics including gamma exposure
-// (GEX), delta exposure (DEX), vanna/charm exposure, volatility surfaces, 0DTE
-// analytics, and BSM pricing utilities.
+// The API computes options analytics on demand: gamma exposure (GEX), delta
+// exposure (DEX), vanna/charm exposure, key levels (call wall, put wall, gamma
+// flip), max pain, volatility surfaces, 0DTE analytics, and BSM pricing utilities.
 //
 // See https://flashalpha.com for API documentation and subscription plans.
 package flashalpha
@@ -23,7 +23,7 @@ import (
 const defaultBaseURL = "https://lab.flashalpha.com"
 const defaultTimeout = 30 * time.Second
 
-// seg URL-escapes a single path segment (e.g. a ticker) — escapes / ? % etc.
+// seg URL-escapes a single path segment (e.g. a ticker) - escapes / ? % etc.
 func seg(s string) string { return url.PathEscape(s) }
 
 // Client is a thread-safe HTTP client for the FlashAlpha REST API.
@@ -341,7 +341,7 @@ func WithStrikeRange(r float64) ZeroDteOption {
 }
 
 // WithZeroDteExpiry targets a specific expiry (YYYY-MM-DD) for the 0DTE
-// analytics — selects 1DTE / 2DTE / any expiry via the same 0DTE selector.
+// analytics - selects 1DTE / 2DTE / any expiry via the same 0DTE selector.
 // Omit for today's same-day expiry.
 func WithZeroDteExpiry(expiry string) ZeroDteOption {
 	return func(c *zeroDteConfig) { c.expiry = expiry }
@@ -742,7 +742,7 @@ func (c *Client) MaxPain(ctx context.Context, symbol string, opts ...MaxPainOpti
 }
 
 // ScreenerRequest is the request body for the live options screener. All fields
-// are optional — an empty request returns the default universe for your tier.
+// are optional - an empty request returns the default universe for your tier.
 //
 // See https://flashalpha.com/docs/lab-api-screener for the full field reference.
 type ScreenerRequest struct {
@@ -781,12 +781,12 @@ type ScreenerFormula struct {
 	Expression string `json:"expression"`
 }
 
-// Screener runs the live options screener — filter and rank symbols by gamma
+// Screener runs the live options screener - filter and rank symbols by gamma
 // exposure, VRP, volatility, greeks, and more. Computes results on demand from
 // live market data.
 //
-// Growth: 10-symbol universe, up to 10 rows. Alpha: ~250 symbols, up to 50
-// rows, formulas, and harvest/dealer-flow-risk scores.
+// Requires Growth or higher. Some fields and formulas are Alpha-gated; the
+// response meta.tier names the tier the query ran under. Limit defaults to 50 rows.
 //
 // Example:
 //
@@ -831,7 +831,7 @@ type ScreenerFieldsResponse struct {
 
 // ScreenerFields lists every field that can be referenced in a screener query's
 // filters / sort / select / formula expressions, with its value type.
-// Requires any authenticated API key (Free+).
+// Requires Growth or higher.
 func (c *Client) ScreenerFields(ctx context.Context) (map[string]interface{}, error) {
 	return c.get(ctx, "/v1/screener/fields", nil)
 }
@@ -859,7 +859,7 @@ func (c *Client) Health(ctx context.Context) (map[string]interface{}, error) {
 
 // VrpCore holds the core variance-risk-premium metrics under response.vrp.
 //
-// Customers must access these via the nested path (e.g. resp.Vrp.ZScore) —
+// Customers must access these via the nested path (e.g. resp.Vrp.ZScore) -
 // the fields are NOT promoted to the top level.
 type VrpCore struct {
 	AtmIv       *float64 `json:"atm_iv"`
@@ -878,7 +878,7 @@ type VrpCore struct {
 
 // VrpDirectional holds put/call wing IV and downside/upside skew metrics.
 //
-// Canonical names are DownsideVrp / UpsideVrp — NOT put_vrp / call_vrp
+// Canonical names are DownsideVrp / UpsideVrp - NOT put_vrp / call_vrp
 // (a common naming trap from other APIs).
 type VrpDirectional struct {
 	PutWingIv25d  *float64 `json:"put_wing_iv_25d"`
@@ -913,7 +913,7 @@ type VrpVannaConditioned struct {
 }
 
 // VrpRegime is the regime snapshot under response.regime. NetGex and
-// GammaFlip live HERE — not at the top level (a customer trap).
+// GammaFlip live HERE - not at the top level (a customer trap).
 type VrpRegime struct {
 	Gamma           string   `json:"gamma"`
 	VrpRegime       *string  `json:"vrp_regime"`
@@ -943,7 +943,7 @@ type VrpMacro struct {
 
 // VrpResponse is the full payload from GET /v1/vrp/{symbol}.
 //
-// Nested access paths (these are the canonical, only paths — fields are NOT
+// Nested access paths (these are the canonical, only paths - fields are NOT
 // duplicated at the top level):
 //
 //   - resp.Vrp.ZScore, .Percentile, .AtmIv, .Rv20d, .Vrp20d (core metrics)
@@ -995,7 +995,7 @@ func WithVrpDate(date string) VrpOption {
 	return func(c *vrpConfig) { c.date = date }
 }
 
-// Vrp returns variance-risk-premium analytics — the implied-vs-realized vol
+// Vrp returns variance-risk-premium analytics - the implied-vs-realized vol
 // spread, conditioned on dealer gamma and vanna regime, plus strategy scores
 // for harvesting. Requires Alpha+ plan. Optional: WithVrpDate.
 //

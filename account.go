@@ -3,7 +3,7 @@ package flashalpha
 // Typed response model for `GET /v1/account` (all plans).
 //
 // Account profile + daily quota usage. DailyLimit and Remaining are returned
-// as STRINGS on the wire — they are integer counts on numeric plans
+// as STRINGS on the wire - they are integer counts on numeric plans
 // (e.g. "1000") but the literal string "unlimited" for Business /
 // Institutional / Enterprise tiers. UsageToday is an integer (always 0 on
 // unlimited plans).

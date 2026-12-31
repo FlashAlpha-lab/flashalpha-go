@@ -1,12 +1,12 @@
 package flashalpha
 
-// Strategy Signals — GET /v1/strategies/* (Basic+/Growth+/Alpha+).
+// Strategy Signals - GET /v1/strategies/* (Basic+/Growth+/Alpha+).
 //
 // Ten endpoints share ONE uniform decision envelope (StrategyDecisionResponse).
 // Only `metrics` (a free-form key/value bag) and `regime` vary per strategy;
 // everything else has a fixed shape. Each named method below returns the shared
 // typed envelope. The signal endpoints (skew / term-structure / tail-pricing)
-// are pure-signal — `best_structures` is empty and `decision` is "neutral".
+// are pure-signal - `best_structures` is empty and `decision` is "neutral".
 
 import (
 	"context"
@@ -54,10 +54,11 @@ type StrategyDataQuality struct {
 	Warnings []string `json:"warnings"`
 }
 
-// StrategyDecisionResponse is the uniform envelope returned by every
-// /v1/strategies/* endpoint.
+// StrategyDecisionResponse is the uniform envelope returned by the ten
+// decision-style /v1/strategies/* endpoints. GET /v1/strategies/sell-window/{symbol}
+// has its own shape and returns SellWindowResponse.
 //
-// Only Metrics and Regime change between strategies — Metrics is a
+// Only Metrics and Regime change between strategies - Metrics is a
 // strategy-specific key/value bag (always includes underlying_price). Decision
 // is one of insufficient_data / avoid / neutral / candidate. Gate on
 // DataQuality before trading.

@@ -10,9 +10,9 @@ package flashalpha
 //
 // Wire format quirks (these match the live API exactly):
 //   - bidSize / askSize / lastUpdate are camelCase on the wire.
-//   - svi_vol is nullable and gated — when svi_vol_gated=true the fitted
+//   - svi_vol is nullable and gated - when svi_vol_gated=true the fitted
 //     vol is suppressed (insufficient surface coverage).
-//   - underlying is an optional echo of the parent ticker — present when
+//   - underlying is an optional echo of the parent ticker - present when
 //     the request was made with a single quote shape, absent otherwise.
 //
 // Requires Growth+ plan; returns 403 tier_restricted for Basic/Free.

@@ -3,7 +3,7 @@ package flashalpha
 // Typed response model for `GET /v1/maxpain/{symbol}` (Basic+).
 //
 // Max pain is the strike where total option-holder intrinsic value across
-// all OI in the chain is minimized — equivalently, the strike at which
+// all OI in the chain is minimized - equivalently, the strike at which
 // dealers (the counterparty) lose the least to expiring contracts. The
 // endpoint also overlays GEX-based dealer alignment, a multi-expiry
 // calendar (full chain only), and a 0-100 pin probability score.
@@ -26,7 +26,7 @@ type MaxPainResponse struct {
 	MaxPainStrike *float64 `json:"max_pain_strike"`
 	// Distance from spot to MaxPainStrike (absolute, percent, direction).
 	Distance *MaxPainDistance `json:"distance"`
-	// "bullish" (spot >= 5% below max_pain — pin attracts upside),
+	// "bullish" (spot >= 5% below max_pain - pin attracts upside),
 	// "bearish" (>= 5% above), or "neutral" (within 5%).
 	Signal *string `json:"signal"`
 	// Expiration this view is scoped to. When the request omits the
@@ -48,7 +48,7 @@ type MaxPainResponse struct {
 	Regime *string `json:"regime"`
 	// Expected move from the ATM straddle, contextualized vs max pain.
 	ExpectedMove *MaxPainExpectedMove `json:"expected_move"`
-	// 0-100 composite — likelihood of pinning to MaxPainStrike. Inputs:
+	// 0-100 composite - likelihood of pinning to MaxPainStrike. Inputs:
 	// OI concentration (30%), magnet proximity (25%), time remaining (25%),
 	// gamma magnitude (20%). Most meaningful for near-term expiries.
 	PinProbability *int `json:"pin_probability"`
@@ -60,7 +60,7 @@ type MaxPainDistance struct {
 	Absolute *float64 `json:"absolute"`
 	// Percent of spot: absolute / underlying_price * 100.
 	Percent *float64 `json:"percent"`
-	// "above", "below", or "at" — spot relative to max-pain.
+	// "above", "below", or "at" - spot relative to max-pain.
 	Direction *string `json:"direction"`
 }
 
@@ -92,8 +92,8 @@ type MaxPainOiRow struct {
 // MaxPainByExpirationRow is one row of the per-expiry max-pain breakdown
 // returned when no `expiration` filter is applied.
 //
-// The parent slice is nil when the request specified an expiration filter
-// — the response is then scoped to that single expiry and the multi-expiry
+// The parent slice is nil when the request specified an expiration filter:
+// the response is then scoped to that single expiry and the multi-expiry
 // view is suppressed.
 type MaxPainByExpirationRow struct {
 	Expiration    *string  `json:"expiration"`
@@ -106,7 +106,7 @@ type MaxPainByExpirationRow struct {
 // MaxPainDealerAlignment is the GEX-based dealer-alignment overlay on the
 // max-pain view. The Alignment label tells you whether dealer hedging will
 // REINFORCE the max-pain pin or fight it:
-//   - "converging": max pain near gamma flip and between walls — strongest pin.
+//   - "converging": max pain near gamma flip and between walls - strongest pin.
 //   - "moderate":   between walls but far from flip.
 //   - "diverging":  max pain outside the wall range.
 //   - "unknown":    insufficient data.

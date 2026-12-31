@@ -2,7 +2,7 @@ package flashalpha
 
 // Typed response model for `GET /health` (public, unauthenticated).
 //
-// Single-field heartbeat — Status is the literal string "ok" when the API is
+// Single-field heartbeat - Status is the literal string "ok" when the API is
 // operational. The endpoint is not rate-limited and does not require an API
 // key.
 

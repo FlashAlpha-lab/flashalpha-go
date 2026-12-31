@@ -1,4 +1,5 @@
-// Should you sell options today? Print the sell-window answer for one symbol.
+// Print the sell-window answer for one symbol: sell, skip or unavailable per expiry,
+// and the candidate structures on a sell (SPY, QQQ, IWM; Growth or higher).
 //
 //	FLASHALPHA_API_KEY=... go run ./examples/sell_window SPY
 //
@@ -28,7 +29,7 @@ func main() {
 
 	fmt.Printf("%s session %s\n", answer.Symbol, answer.Session)
 	if answer.LegsIndicative != nil && *answer.LegsIndicative {
-		fmt.Println("Quotes are from before the 09:35 ET entry. Call again at or after 09:35 ET for the strikes to trade.")
+		fmt.Println("Quotes are from before the 09:35 ET entry. Call again at or after 09:35 ET for the session's candidate strikes.")
 	}
 	for _, window := range answer.Windows {
 		expiry := "no listed expiry"

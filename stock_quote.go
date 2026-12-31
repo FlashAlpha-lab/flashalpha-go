@@ -2,7 +2,7 @@ package flashalpha
 
 // Typed response model for `GET /stockquote/{ticker}` (Free+, live only).
 //
-// Live equity NBBO snapshot — bid, ask, mid, last, and the wire-format
+// Live equity NBBO snapshot - bid, ask, mid, last, and the wire-format
 // last-update timestamp. All fields are nullable to surface partial-data
 // situations (e.g. before the open, halts, illiquid names).
 //

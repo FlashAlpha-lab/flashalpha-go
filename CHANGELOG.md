@@ -3,6 +3,43 @@
 All notable changes to `flashalpha-go` are documented here. This project follows
 [Keep a Changelog](https://keepachangelog.com/) and [Semantic Versioning](https://semver.org/).
 
+## [1.7.1] - 2026-12-31
+
+Documentation only: no API, type or CLI behaviour change. Release tag `v1.7.1`.
+
+### Changed
+- Godoc comments of every non-test `.go` file (shown on pkg.go.dev), README.md, llms.txt
+  and docs/sell-window.md no longer use em dashes; they use " - " instead.
+- The package doc and the README intro describe what the API computes (gamma exposure,
+  dealer positioning levels, options Greeks, implied volatility surfaces, max pain, 0DTE,
+  the options chain) in neutral words, without "institutional-grade".
+- sell-window docs are retitled "sell-window: sell or skip per expiry (SPY, QQQ, IWM)" and
+  say what `SellWindow(ctx, symbol)` returns: four windows with an action of `sell`, `skip`
+  or `unavailable`, and candidate structures on a sell. The backtest figure table and the
+  sizing text are removed; the backtest article link stays. The sample responses use
+  synthetic 2030 dates.
+- The README method table shows `SellWindow` as Growth+ (Basic+ through November 2026,
+  then Growth+).
+- AGENTS.md drops its em dashes and the sell-window backtest figures, and names the same
+  plans.
+- `flashalpha version` prints 1.7.1.
+- Godoc and README facts aligned with the API reference: `ScreenerFields` needs Growth+,
+  the screener docs drop unsupported per-plan symbol and row caps, the advanced-volatility
+  total-variance grid is documented as rows of expiries, `FairVol` as sqrt(fair_variance / T)
+  x 100, `DualDelta` with its call and put formulas, and `StrategyDecisionResponse` as the
+  envelope of the ten decision-style strategy endpoints (not sell-window).
+- README snippets declare `ctx`, dereference pointer fields before printing, and mark typed
+  return values; the strategy example no longer pins a past expiry.
+- sell-window godoc, docs, example output and agent guidance describe candidate structures
+  neutrally, and the tp50 exit as "bought back for half of the credit or less".
+- The Kelly sizing godoc states the half and quarter fractions mathematically and no longer
+  endorses one of them.
+
+### Added
+- `docs_test.go`, an offline test that fails on an em dash (U+2014), "institutional-grade",
+  "should you" or "should I" (also when wrapped across lines) in README.md, llms.txt,
+  docs/sell-window.md or any non-test `.go` file, and on an em dash in AGENTS.md.
+
 ## [1.7.0] - 2026-12-31
 
 ### Added
@@ -68,7 +105,7 @@ All notable changes to `flashalpha-go` are documented here. This project follows
 ## [1.4.0] - 2026-11-06
 
 ### Added
-- **sell-window** (`client.SellWindow(ctx, symbol)`) for `GET /v1/strategies/sell-window/{symbol}`: should you sell options today? `sell`, `skip` or `unavailable` for four listed expiries on SPY, QQQ and IWM, with the trades to place on a sell (strikes, quotes, exit rule). More than 5 million backtests led to this endpoint. Live answers need Basic or higher through November 2026, and Growth or higher from December 1, 2026. Backtesting any past session needs Alpha or higher.
+- **sell-window** (`client.SellWindow(ctx, symbol)`) for `GET /v1/strategies/sell-window/{symbol}`: `sell`, `skip` or `unavailable` for four listed expiries on SPY, QQQ and IWM, with candidate structures on a sell (strikes, quotes, exit rule). More than 5 million backtests led to this endpoint. Live answers need Basic or higher through November 2026, and Growth or higher from December 1, 2026. Backtesting any past session needs Alpha or higher.
 - **`SellWindowResponse`** with typed windows, candidates and legs. It has its own shape, not the strategy decision envelope.
 - `docs/sell-window.md`, a full reference with the backtest, FAQ and links.
 
@@ -106,7 +143,7 @@ All notable changes to `flashalpha-go` are documented here. This project follows
 
 Full parity with the expanded FlashAlpha analytics API. ~33 new endpoints added,
 each with an untyped method (`map[string]interface{}`) and a strongly-typed
-`*Typed` variant. All existing method signatures remain backward-compatible —
+`*Typed` variant. All existing method signatures remain backward-compatible -
 new parameters are added as optional functional options.
 
 ### Added
@@ -114,7 +151,7 @@ new parameters are added as optional functional options.
 - **Strategy Signals (10 endpoints):** `StrategyFlowAnomaly`,
   `StrategyExpiryPositioning`, `StrategyZeroDte`, `StrategyDealerRegime`,
   `StrategyVolCarry`, `StrategyYieldEnhancement`, `StrategySurfaceAnomaly`,
-  `StrategySkew`, `StrategyTermStructure`, `StrategyTailPricing` — all return the
+  `StrategySkew`, `StrategyTermStructure`, `StrategyTailPricing` - all return the
   shared `StrategyDecisionResponse` envelope (decision / score / confidence /
   regime / best_structures / why / avoid_if / data_quality). Tunable via
   `WithStrategyExpiry`, `WithStrategyMinOpenInterest`, `WithStrategyWingWidth`,
@@ -141,7 +178,7 @@ new parameters are added as optional functional options.
   (`WithDispersionWeights`/`WithDispersionHorizonDays`), `SurfaceSvi`,
   `VrpHistory` (`WithVrpHistoryDays`), `VixState`, `Universe`
   (`WithUniverseSort`/`WithUniverseLimit`).
-- **Screener:** `ScreenerFields` — enumerate screener fields + operators.
+- **Screener:** `ScreenerFields` - enumerate screener fields + operators.
 - New `examples/strategy_earnings_structures/main.go` exercising the strategy,
   earnings, and structure families.
 - Unit tests (mock HTTP) for every new method asserting path, query params, and
