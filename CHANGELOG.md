@@ -3,6 +3,37 @@
 All notable changes to `flashalpha-go` are documented here. This project follows
 [Keep a Changelog](https://keepachangelog.com/) and [Semantic Versioning](https://semver.org/).
 
+## [1.6.0] - 2026-12-31
+
+### Added
+- **`flashalpha` command-line tool** (`cmd/flashalpha`), installed with
+  `go install github.com/FlashAlpha-lab/flashalpha-go/cmd/flashalpha@latest`. Standard
+  library only, and every command works on a Free key for stocks such as AAPL (`gex` for
+  one expiry after today; ETFs and indexes need Basic, a same-day expiry needs Growth):
+  - `flashalpha levels SYMBOL [--json]`: spot, call wall, put wall, gamma flip with its
+    status, max positive and negative gamma, highest open interest strike
+    (`GET /v1/exposure/levels/{symbol}`).
+  - `flashalpha gex SYMBOL [--expiration next|YYYY-MM-DD] [--top N] [--json]`: net GEX,
+    gamma flip with its status and the top N strikes by |net GEX|. `next` (the default)
+    picks the first listed expiry after today's New York date from
+    `GET /v1/options/{ticker}`, then calls `GET /v1/exposure/gex/{symbol}` for it.
+  - `flashalpha greeks --spot S --strike K --dte D --sigma V [--type call|put] [--json]`:
+    BSM price and Greeks (`GET /v1/pricing/greeks`).
+  - `flashalpha version`.
+  - The key comes only from `FLASHALPHA_API_KEY` and is never printed. Exit codes: 0
+    success, 1 API or network error, 2 usage error or missing key. A 403 prints the
+    current and required plan, and `try_instead` when the API sends it. An empty or
+    invalid response, or output that cannot be written, exits 1.
+
+### Changed
+- `APIError` (and every error type built on it) now replaces the client's API key with
+  `***` in `Message` and in the property names and string values of `Response`, so
+  errors can be logged safely. No public signature changed.
+- The client no longer forwards the `X-Api-Key` header once a redirect leaves the
+  original host or moves from https to http, even if a later redirect comes back.
+- `Client` now has `String` and `GoString` methods that leave the API key out, so
+  printing a client with `%v`, `%+v` or `%#v` does not show it.
+
 ## [1.5.0] - 2026-11-19
 
 ### Added

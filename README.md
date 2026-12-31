@@ -8,6 +8,9 @@ and custom formulas), gamma exposure (GEX), delta exposure (DEX), vanna and
 charm exposure, volatility surfaces, 0DTE analytics, and Black-Scholes-Merton
 pricing utilities — all via a simple REST API.
 
+The module also ships `flashalpha`, a command-line tool for gamma exposure (GEX), key
+levels (call wall, put wall, gamma flip) and option Greeks. See [Command line](#command-line).
+
 > 🔑 **[Get a free API key at flashalpha.com →](https://flashalpha.com/?utm_source=github&utm_medium=readme&utm_campaign=repo-flashalpha-go&utm_content=intro)** · 📚 [API documentation](https://flashalpha.com/docs/lab-api-overview?utm_source=github&utm_medium=readme&utm_campaign=repo-flashalpha-go&utm_content=intro) · 💹 [FlashAlpha options analytics API](https://flashalpha.com/?utm_source=github&utm_medium=readme&utm_campaign=repo-flashalpha-go&utm_content=intro)
 
 ## Installation
@@ -170,6 +173,67 @@ if err != nil {
 }
 fmt.Println(screen)
 ```
+
+## Command line
+
+`flashalpha` is an options GEX CLI for the terminal, shell scripts and cron: gamma
+exposure (GEX) by strike, key dealer positioning levels (call wall, put wall, gamma flip)
+and Black-Scholes-Merton option Greeks. It is one binary built with the Go standard
+library, and it works on a Free API key.
+
+```sh
+go install github.com/FlashAlpha-lab/flashalpha-go/cmd/flashalpha@latest
+export FLASHALPHA_API_KEY=YOUR_API_KEY
+
+flashalpha gex AAPL
+flashalpha levels AAPL
+```
+
+> Sample data: synthetic values, not market data. Your key prints the API's numbers in the same layout (a Free key gets delayed data, paid plans live data).
+
+```text
+$ flashalpha gex AAPL --top 3
+Gamma exposure for AAPL, expiration 2026-12-18 (as of 2026-12-11T15:30:00Z)
+  Spot                250.00
+  Net GEX             412,500,000 (positive)
+  Gamma flip          246.50 (available)
+
+Top 3 strikes by |net GEX|
+      Strike          Net GEX         Call GEX          Put GEX
+      255.00       62,200,000       71,800,000       -9,600,000
+      250.00       54,300,000       96,400,000      -42,100,000
+      245.00      -13,500,000       38,200,000      -51,700,000
+
+$ flashalpha levels AAPL
+Key levels for AAPL (as of 2026-12-11T15:30:00Z)
+  Spot                250.00
+  Call wall           260.00
+  Put wall            240.00
+  Gamma flip          246.50 (available)
+  Max positive gamma  255.00
+  Max negative gamma  245.00
+  Highest OI strike   250.00
+```
+
+| Command | What it prints | API call | Plan |
+|---|---|---|---|
+| `flashalpha levels SYMBOL [--json]` | Spot, call wall, put wall, gamma flip with its status, max positive and negative gamma, highest open interest strike | `GET /v1/exposure/levels/{symbol}` | Free |
+| `flashalpha gex SYMBOL [--expiration next\|YYYY-MM-DD] [--top N] [--json]` | Net GEX, gamma flip with its status, and the top N strikes by \|net GEX\| (default 10) | `GET /v1/options/{ticker}` for `next`, then `GET /v1/exposure/gex/{symbol}?expiration=...` | Free for one expiry after today on stocks |
+| `flashalpha greeks --spot S --strike K --dte D --sigma V [--type call\|put] [--json]` | BSM price, delta, gamma, theta, vega, rho, vanna, charm, vomma | `GET /v1/pricing/greeks` | Free |
+| `flashalpha version` | The version | none | none |
+
+- `--expiration next` (the default) picks the first listed expiry after today's date in
+  New York. A same-day (0DTE) expiry needs Growth.
+- `--json` prints the API response as indented JSON, for `jq` and scripts.
+- The gamma flip is a level only when its status is `available`. Any other status is shown
+  as an unverified level, or as not available when there is no number.
+- A Free key covers stocks such as AAPL. ETFs such as SPY and QQQ, and indexes such as SPX,
+  need Basic or higher. When a plan is too low, the command prints the current and required
+  plan, and the API's `try_instead` suggestion when there is one.
+- The key is read only from `FLASHALPHA_API_KEY` and is never printed: it is replaced with
+  `***` in any message, and the library masks it in every `APIError` too.
+- Exit codes: `0` success, `1` API or network error, `2` usage error (including a missing
+  `FLASHALPHA_API_KEY`).
 
 ## sell-window: should you sell options today?
 

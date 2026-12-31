@@ -85,6 +85,25 @@ if lv := resp.Levels; lv != nil {
 }
 ```
 
+## Command line
+
+`flashalpha` is a command-line tool in this module for gamma exposure (GEX), key levels and
+option Greeks. Standard library only; every command works on a Free key for stocks such as
+AAPL (ETFs such as SPY and QQQ, and indexes, need Basic).
+
+```sh
+go install github.com/FlashAlpha-lab/flashalpha-go/cmd/flashalpha@latest
+export FLASHALPHA_API_KEY=YOUR_API_KEY
+flashalpha gex AAPL       # net GEX, gamma flip, top 10 strikes by |net GEX|, first expiry after today
+flashalpha levels AAPL    # spot, call wall, put wall, gamma flip, max +/- gamma, highest OI strike
+flashalpha greeks --spot 250 --strike 255 --dte 30 --sigma 0.25 --type call
+```
+
+- `gex SYMBOL [--expiration next|YYYY-MM-DD] [--top N] [--json]`: `next` (default) picks the first listed expiry after today's New York date via `Options`, then calls `Gex` with `WithExpiration`.
+- `levels SYMBOL [--json]` calls `ExposureLevels`; `greeks` calls `Greeks`; `--json` prints the API response as indented JSON.
+- The gamma flip is shown as a level only when `gamma_flip_status` is `available`; otherwise it is an unverified level, or not available when null.
+- The key is read only from `FLASHALPHA_API_KEY` and never printed. Exit codes: 0 success, 1 API or network error, 2 usage error or missing key. A 403 prints the current and required plan and `try_instead` when present.
+
 ## Plans
 
 Each endpoint has a minimum plan. The symbol matters too: stocks such as AAPL work on every

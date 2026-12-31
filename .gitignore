@@ -11,6 +11,9 @@ CLAUDE.md
 *.so
 *.dylib
 
+# The CLI binary, built with go build ./cmd/flashalpha
+/flashalpha
+
 # Test binary, built with go test -c
 *.test
 

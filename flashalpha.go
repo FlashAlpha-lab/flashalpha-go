@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -42,8 +43,55 @@ func NewClientWithURL(apiKey, baseURL string) *Client {
 	return &Client{
 		apiKey:  apiKey,
 		baseURL: baseURL,
-		http:    &http.Client{Timeout: defaultTimeout},
+		http:    &http.Client{Timeout: defaultTimeout, CheckRedirect: keepKeyOnRedirect},
 	}
+}
+
+// maxRedirects matches the net/http default.
+const maxRedirects = 10
+
+// keepKeyOnRedirect follows redirects like net/http does, but drops the
+// X-Api-Key header once any hop of the redirect chain has left the original
+// host or moved from https to http, even if a later hop comes back to it.
+// net/http only strips its own sensitive headers (such as Authorization) on
+// such redirects, and copies the others onto every hop.
+func keepKeyOnRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) >= maxRedirects {
+		return fmt.Errorf("flashalpha: stopped after %d redirects", maxRedirects)
+	}
+	first := via[0].URL
+	leaves := func(u *url.URL) bool {
+		return !strings.EqualFold(u.Host, first.Host) || (first.Scheme == "https" && u.Scheme != "https")
+	}
+	if leaves(req.URL) {
+		req.Header.Del("X-Api-Key")
+		return nil
+	}
+	for _, hop := range via[1:] {
+		if leaves(hop.URL) {
+			req.Header.Del("X-Api-Key")
+			return nil
+		}
+	}
+	return nil
+}
+
+// String describes the client without its API key, so a client can be
+// printed or logged safely with %v, %+v or %s.
+func (c Client) String() string {
+	return fmt.Sprintf("flashalpha.Client{baseURL: %q, apiKey: %s}", c.baseURL, maskedKey(c.apiKey))
+}
+
+// GoString is used by %#v; like String, it leaves the API key out.
+func (c Client) GoString() string {
+	return c.String()
+}
+
+func maskedKey(key string) string {
+	if key == "" {
+		return `""`
+	}
+	return redactedKey
 }
 
 // ── internal ─────────────────────────────────────────────────────────────────
@@ -118,7 +166,10 @@ func (c *Client) handle(resp *http.Response) (map[string]interface{}, error) {
 		return parsed, nil
 	}
 
-	msg := extractMessage(parsed, string(body))
+	// Never let the API key reach an error value: mask it in the message and
+	// in every string of the parsed body before the error is built.
+	parsed = c.redactMap(parsed)
+	msg := c.redact(extractMessage(parsed, string(body)))
 
 	baseErr := &APIError{
 		StatusCode: resp.StatusCode,
@@ -155,6 +206,53 @@ func (c *Client) handle(resp *http.Response) (map[string]interface{}, error) {
 			return nil, &ServerError{APIError: baseErr}
 		}
 		return nil, baseErr
+	}
+}
+
+// redactedKey replaces the API key wherever it appears in error text.
+const redactedKey = "***"
+
+// redact replaces every occurrence of the client's API key in s with "***",
+// and of the key without surrounding spaces, which is what a server sees.
+// It returns s unchanged when the client has no key.
+func (c *Client) redact(s string) string {
+	if c.apiKey == "" {
+		return s
+	}
+	s = strings.ReplaceAll(s, c.apiKey, redactedKey)
+	if t := strings.TrimSpace(c.apiKey); t != "" && t != c.apiKey {
+		s = strings.ReplaceAll(s, t, redactedKey)
+	}
+	return s
+}
+
+// redactMap returns a copy of m in which the API key is masked in every
+// property name and string value, including inside nested objects and arrays.
+func (c *Client) redactMap(m map[string]interface{}) map[string]interface{} {
+	if m == nil || c.apiKey == "" {
+		return m
+	}
+	out := make(map[string]interface{}, len(m))
+	for k, v := range m {
+		out[c.redact(k)] = c.redactValue(v)
+	}
+	return out
+}
+
+func (c *Client) redactValue(v interface{}) interface{} {
+	switch t := v.(type) {
+	case string:
+		return c.redact(t)
+	case map[string]interface{}:
+		return c.redactMap(t)
+	case []interface{}:
+		out := make([]interface{}, len(t))
+		for i, e := range t {
+			out[i] = c.redactValue(e)
+		}
+		return out
+	default:
+		return v
 	}
 }
 

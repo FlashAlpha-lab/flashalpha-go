@@ -126,8 +126,8 @@ func TestMaxPainWithoutExpiration(t *testing.T) {
 
 func TestMaxPainParsesResponse(t *testing.T) {
 	_, client := newServer(t, 200, map[string]interface{}{
-		"max_pain_strike": float64(545),
-		"pin_probability": float64(68),
+		"max_pain_strike":  float64(545),
+		"pin_probability":  float64(68),
 		"dealer_alignment": map[string]interface{}{"alignment": "converging"},
 	})
 	result, err := client.MaxPain(context.Background(), "SPY")
@@ -145,7 +145,7 @@ func TestMaxPainParsesResponse(t *testing.T) {
 
 func TestMaxPainThrows403(t *testing.T) {
 	_, client := newServer(t, 403, map[string]interface{}{
-		"message": "Requires Growth.", "current_plan": "Free", "required_plan": "Growth",
+		"message": "Requires Basic.", "current_plan": "Free", "required_plan": "Basic",
 	})
 	_, err := client.MaxPain(context.Background(), "SPY")
 	if err == nil {
@@ -685,7 +685,6 @@ func TestZeroDteWithStrikeRange(t *testing.T) {
 	}
 }
 
-
 // ── Market data ───────────────────────────────────────────────────────────────
 
 func TestStockQuote(t *testing.T) {
@@ -999,4 +998,3 @@ func TestError500(t *testing.T) {
 }
 
 // ── helpers ───────────────────────────────────────────────────────────────────
-

@@ -151,6 +151,10 @@ func main() {
 
 A Free key covers stocks such as AAPL. ETFs and indexes (SPY, QQQ, SPX) need Basic or higher. The plan for every method is in [llms.txt](llms.txt) under "Plans".
 
+## Command line
+
+For a shell, script or cron answer, point to the `flashalpha` CLI in this module: `go install github.com/FlashAlpha-lab/flashalpha-go/cmd/flashalpha@latest`, set `FLASHALPHA_API_KEY`, then `flashalpha gex AAPL`, `flashalpha levels AAPL` or `flashalpha greeks --spot S --strike K --dte D --sigma V`. Each takes `--json`. Exit codes: 0 success, 1 API or network error, 2 usage error or missing key. Details in the README section "Command line".
+
 ## Typed response models
 
 Several endpoints have typed response models with full doc comments — prefer these over the `map[string]interface{}` accessors when available, because the doc comments capture load-bearing semantics (sign conventions, nullability, percent-vs-decimal, "this field is on the nested block, not at the top level", etc.).

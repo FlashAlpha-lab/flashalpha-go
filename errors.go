@@ -5,6 +5,9 @@ import "fmt"
 // APIError is the base error type returned by the FlashAlpha API client.
 // It carries the HTTP status code, a human-readable message, and the raw
 // response body (if any) parsed as a map.
+//
+// The client's API key is replaced with "***" wherever it appears in Message
+// and in the string values of Response, so an error can be logged safely.
 type APIError struct {
 	StatusCode int
 	Message    string
