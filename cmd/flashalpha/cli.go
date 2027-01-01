@@ -17,7 +17,7 @@ import (
 )
 
 // version is the flashalpha-go release this command ships in.
-const version = "1.8.0"
+const version = "1.9.0"
 
 // Exit codes.
 const (

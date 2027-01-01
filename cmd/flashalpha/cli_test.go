@@ -511,8 +511,8 @@ func TestVersionAndHelp(t *testing.T) {
 	if code != exitOK || !strings.Contains(out, "flashalpha "+version) {
 		t.Errorf("version: exit = %d, out = %q", code, out)
 	}
-	if version != "1.8.0" {
-		t.Errorf("version = %q, want 1.8.0", version)
+	if version != "1.9.0" {
+		t.Errorf("version = %q, want 1.9.0", version)
 	}
 	code, out, _ = runCLI(f, "", "--help")
 	if code != exitOK || !strings.Contains(out, "flashalpha gex SYMBOL") {

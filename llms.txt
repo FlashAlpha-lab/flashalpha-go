@@ -114,6 +114,25 @@ flashalpha maxpain AAPL   # Basic plan: max pain strike, distance, put/call OI r
 - The gamma flip is shown as a level only when `gamma_flip_status` is `available`; otherwise it is an unverified level, or not available when null.
 - The key is read only from `FLASHALPHA_API_KEY` and never printed. Exit codes: 0 success, 1 API or network error, 2 usage error or missing key. A 403 prints the current and required plan and `try_instead` when present.
 
+## LLM tool calling (OpenAI, Anthropic) from Go
+
+The `github.com/FlashAlpha-lab/flashalpha-go/ai` package (standard library only) gives Go LLM agents ready tools for gamma exposure (GEX), key levels, option expirations, stock quotes, BSM options Greeks and implied volatility. It works with openai-go, anthropic-sdk-go or plain HTTP. The tool names are the same as in the Python SDK's `flashalpha.ai`.
+
+```go
+runner, err := ai.NewRunner("", ai.TierFree) // "" reads FLASHALPHA_API_KEY
+if err != nil {
+	log.Fatal(err)
+}
+result := runner.Run(context.Background(), "flashalpha_key_levels", json.RawMessage(`{"symbol":"AAPL"}`))
+```
+
+- `ai.ToolSchemas(format, tier)` returns `[]map[string]any` tool definitions: `ai.FormatOpenAI` (Chat Completions, `{"type":"function","function":{name, description, parameters}}`), `ai.FormatOpenAIResponses` (`{type, name, description, parameters, "strict": false}`) or `ai.FormatAnthropic` (`{name, description, input_schema}`). `ai.ToolNames(tier)` lists the names. No schema asks for the API key.
+- `ai.TierFree` (6 tools): `flashalpha_key_levels`, `flashalpha_option_expirations`, `flashalpha_gex`, `flashalpha_stock_quote`, `flashalpha_bsm_greeks`, `flashalpha_implied_volatility`. `ai.TierBasic` adds `flashalpha_max_pain`; `ai.TierGrowth` adds `flashalpha_exposure_summary`.
+- `ai.NewRunner(apiKey, tier, opts...)`: options `ai.WithMaxStrikes(n)` (1 to 500, default 20) and `ai.WithBaseURL(url)` (tests: a local server, or https on flashalpha.com). `(*Runner).Run(ctx, name, arguments json.RawMessage) map[string]any` never panics and never returns a Go error; a failure is `{"error": {type, message, status_code, required_plan, try_instead}}` with type `unknown_tool`, `validation`, `tier_restricted`, `authentication`, `not_found`, `rate_limit`, `server`, `api`, `network`, `invalid_response` or `internal`.
+- The tool, tier and arguments (JSON object, known names, symbol check, finite in-range numbers, YYYY-MM-DD dates) are checked before any request.
+- `flashalpha_gex` with expiration `next` (default) picks the first listed expiry after today's New York date (2 requests) and returns the top max_strikes strikes by |net_gex| in strike order. `time/tzdata` is embedded.
+- The key is masked as `***` in every string of every result, and `Runner.String()` never holds it.
+
 ## Plans
 
 Each endpoint has a minimum plan. The symbol matters too: stocks such as AAPL work on every

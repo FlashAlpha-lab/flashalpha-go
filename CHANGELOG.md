@@ -3,6 +3,41 @@
 All notable changes to `flashalpha-go` are documented here. This project follows
 [Keep a Changelog](https://keepachangelog.com/) and [Semantic Versioning](https://semver.org/).
 
+## [1.9.0] - 2027-01-01
+
+### Added
+- New subpackage `github.com/FlashAlpha-lab/flashalpha-go/ai`, standard library only: LLM tool
+  calling for Go agents built on openai-go or anthropic-sdk-go. The root package and the CLI
+  commands are unchanged.
+  - `ai.ToolSchemas(format, tier)` returns ready tool definitions for the OpenAI Chat
+    Completions API (`ai.FormatOpenAI`), the OpenAI Responses API (`ai.FormatOpenAIResponses`,
+    `strict: false`) and the Anthropic Messages API (`ai.FormatAnthropic`). `ai.TierFree` gives
+    6 tools: `flashalpha_key_levels`, `flashalpha_option_expirations`, `flashalpha_gex`,
+    `flashalpha_stock_quote`, `flashalpha_bsm_greeks` and `flashalpha_implied_volatility`.
+    `ai.TierBasic` adds `flashalpha_max_pain` and `ai.TierGrowth` adds
+    `flashalpha_exposure_summary`. `ai.ToolNames(tier)` lists the names. The tool names are
+    the same as in the Python SDK's `flashalpha.ai`. No schema asks for the API key.
+  - `ai.NewRunner(apiKey, tier, opts...)` (an empty key reads `FLASHALPHA_API_KEY`) with
+    `ai.WithMaxStrikes(n)` (1 to 500, default 20) and `ai.WithBaseURL(url)` (a local test
+    server, or https on flashalpha.com, since the key goes with every request).
+    `(*Runner).Run(ctx, name, arguments)` runs one tool call and returns a JSON-ready map. It
+    never panics and never returns a Go error: a failure is
+    `{"error": {"type", "message", "status_code", "required_plan", "try_instead"}}`.
+  - The tool, the tier and every argument are checked before any request: unknown tools and
+    arguments, tools above the tier, arguments that are not one JSON object, symbols outside
+    1 to 20 letters, digits, `.`, `-`, `=` or `^`, numbers that are not finite or out of range,
+    and dates that are not YYYY-MM-DD.
+  - `flashalpha_gex` with expiration `next` (the default) picks the first listed expiry after
+    today's New York date (2 requests) and returns the top `max_strikes` strikes by
+    |net_gex| in strike order. The package embeds `time/tzdata`.
+  - The API key is replaced with `***` in every string of every result, error bodies that
+    echo it included, and no `fmt` verb on a `Runner` shows it.
+- README section "LLM tool calling (OpenAI, Anthropic) from Go" and llms.txt describe the
+  package, with a Free-key example and Sample data output.
+
+### Changed
+- `flashalpha version` prints 1.9.0.
+
 ## [1.8.0] - 2027-01-01
 
 ### Added

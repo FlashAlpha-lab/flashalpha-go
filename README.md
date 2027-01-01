@@ -14,6 +14,11 @@ levels (call wall, put wall, gamma flip), option Greeks, implied volatility (IV)
 stock quotes, the option expirations of an options chain, and your account's daily request
 quota. See [Command line](#command-line).
 
+For AI agents, the `ai` subpackage gives Go programs built on openai-go or anthropic-sdk-go
+ready LLM tools (function calling) for gamma exposure (GEX), key levels, option expirations,
+stock quotes, options Greeks and implied volatility on a Free key, plus max pain (Basic) and
+the exposure summary (Growth). See [LLM tool calling](#llm-tool-calling-openai-anthropic-from-go).
+
 > 🔑 **[Get a free API key at flashalpha.com →](https://flashalpha.com/?utm_source=github&utm_medium=readme&utm_campaign=repo-flashalpha-go&utm_content=intro)** · 📚 [API documentation](https://flashalpha.com/docs/lab-api-overview?utm_source=github&utm_medium=readme&utm_campaign=repo-flashalpha-go&utm_content=intro) · 💹 [FlashAlpha options analytics API](https://flashalpha.com/?utm_source=github&utm_medium=readme&utm_campaign=repo-flashalpha-go&utm_content=intro)
 
 ## Installation
@@ -379,6 +384,115 @@ Max pain by expiration (5 of 12, earliest first)
   `***` in any message, and the library masks it in every `APIError` too.
 - Exit codes: `0` success, `1` API or network error, `2` usage error (including a missing
   `FLASHALPHA_API_KEY`).
+
+## LLM tool calling (OpenAI, Anthropic) from Go
+
+The `github.com/FlashAlpha-lab/flashalpha-go/ai` package turns the FlashAlpha options
+analytics API into tools for LLM agents: tool schemas (JSON Schema function definitions) for
+the OpenAI Chat Completions API, the OpenAI Responses API and the Anthropic Messages API, and a
+`Runner` that executes the tool calls the model returns. It uses only the standard library, so
+it works next to openai-go, anthropic-sdk-go or plain HTTP. The tool names are the same as in
+the Python SDK's `flashalpha.ai`.
+
+Free-key example: build a runner and call one tool yourself.
+
+```go
+package main
+
+import (
+    "context"
+    "encoding/json"
+    "fmt"
+    "log"
+
+    "github.com/FlashAlpha-lab/flashalpha-go/ai"
+)
+
+func main() {
+    runner, err := ai.NewRunner("", ai.TierFree) // "" reads FLASHALPHA_API_KEY
+    if err != nil {
+        log.Fatal(err)
+    }
+    result := runner.Run(context.Background(), "flashalpha_key_levels", json.RawMessage(`{"symbol":"AAPL"}`))
+    out, _ := json.MarshalIndent(result, "", "  ")
+    fmt.Println(string(out))
+}
+```
+
+> Sample data, trimmed: synthetic values, not market data. Your key returns the API's numbers in the same shape.
+
+```json
+{
+  "as_of": "2026-12-11T15:30:00Z",
+  "endpoint_version": "2026.12.04",
+  "levels": {
+    "call_wall": 260,
+    "gamma_flip": 246.5,
+    "gamma_flip_status": "available",
+    "highest_oi_strike": 250,
+    "max_negative_gamma": 245,
+    "max_positive_gamma": 255,
+    "put_wall": 240
+  },
+  "symbol": "AAPL",
+  "underlying_price": 250
+}
+```
+
+In an agent loop, send the schemas with the request and pass each tool call back to `Run`
+with the tool name and the arguments JSON the model returned (a string in OpenAI tool calls,
+the `input` object in Anthropic `tool_use` blocks). Send the JSON of the result back as the
+tool result.
+
+```go
+// freeTools returns the 6 Free tool definitions to send with each model request.
+func freeTools() []map[string]any {
+    tools, err := ai.ToolSchemas(ai.FormatAnthropic, ai.TierFree) // or ai.FormatOpenAI, ai.FormatOpenAIResponses
+    if err != nil {
+        log.Fatal(err)
+    }
+    return tools
+}
+
+// toolResult runs one tool call of the model (its name and arguments JSON) and
+// returns the JSON to send back as the tool result content.
+func toolResult(ctx context.Context, runner *ai.Runner, name string, arguments []byte) []byte {
+    content, _ := json.Marshal(runner.Run(ctx, name, json.RawMessage(arguments)))
+    return content
+}
+```
+
+| Tier | Tools | Endpoints |
+|---|---|---|
+| `ai.TierFree` (6 tools) | `flashalpha_key_levels`, `flashalpha_option_expirations`, `flashalpha_gex`, `flashalpha_stock_quote`, `flashalpha_bsm_greeks`, `flashalpha_implied_volatility` | `GET /v1/exposure/levels/{symbol}`, `GET /v1/options/{ticker}`, `GET /v1/exposure/gex/{symbol}?expiration=`, `GET /stockquote/{ticker}`, `GET /v1/pricing/greeks`, `GET /v1/pricing/iv` |
+| `ai.TierBasic` (7 tools) | adds `flashalpha_max_pain` | `GET /v1/maxpain/{symbol}` |
+| `ai.TierGrowth` (8 tools) | adds `flashalpha_exposure_summary` | `GET /v1/exposure/summary/{symbol}` |
+
+- Shapes: `FormatOpenAI` is `{"type": "function", "function": {"name", "description",
+  "parameters"}}`, `FormatOpenAIResponses` is `{"type": "function", "name", "description",
+  "parameters", "strict": false}` and `FormatAnthropic` is `{"name", "description",
+  "input_schema"}`. `ai.ToolNames(tier)` lists the names. No schema asks for the API key: the
+  runner holds it.
+- `Run` never panics and never returns a Go error. On failure it returns
+  `{"error": {"type", "message", "status_code", "required_plan", "try_instead"}}`. The types
+  are `unknown_tool`, `validation`, `tier_restricted`, `authentication`, `not_found`,
+  `rate_limit`, `server`, `api`, `network`, `invalid_response` and `internal`.
+- Checks run before any request: the tool name, the runner's tier (a tool above it returns
+  `tier_restricted` with the plan it needs), arguments that are not one JSON object, unknown
+  arguments, symbols (1 to 20 letters, digits, `.`, `-`, `=` or `^`), numbers that are not
+  finite or out of range, and dates that are not YYYY-MM-DD.
+- `flashalpha_gex` with `expiration` `next` (the default) picks the first listed expiry after
+  today's New York date with `GET /v1/options/{ticker}` (2 requests in all) and returns the
+  top strikes by |net_gex| in strike order: 20 by default, `ai.WithMaxStrikes(n)` for 1 to
+  500. The package embeds `time/tzdata`, so the New York date works without a system time
+  zone database.
+- The gamma flip is a level only when `gamma_flip_status` is `available`.
+- The key is replaced with `***` in every string of every result, error bodies that echo it
+  included, and no `fmt` verb on a runner shows it. `ai.WithBaseURL(url)` points the runner
+  at a local test server (localhost, 127.0.0.1 or ::1); any other URL must be https on
+  flashalpha.com, because the runner sends the key with every request.
+- A Free key covers single stocks such as AAPL. ETFs such as SPY and indexes need Basic or
+  higher. Docs: https://flashalpha.com/docs
 
 ## sell-window: sell or skip per expiry (SPY, QQQ, IWM)
 
