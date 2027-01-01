@@ -85,14 +85,17 @@ if lv := resp.Levels; lv != nil {
 
 ## Command line
 
-`flashalpha` is a command-line tool in this module for gamma exposure (GEX), key levels,
-option Greeks, implied volatility (IV), max pain and the account's daily quota. Standard
-library only. Every command except `maxpain` works on a Free key for stocks such as AAPL
-(ETFs such as SPY and QQQ, and indexes, need Basic); `maxpain` needs Basic.
+`flashalpha` is a command-line tool in this module for stock quotes, option expirations
+(options chain metadata), gamma exposure (GEX), key levels, option Greeks, implied
+volatility (IV), max pain and the account's daily quota. Standard library only. Every
+command except `maxpain` works on a Free key for stocks such as AAPL (ETFs such as SPY and
+QQQ, and indexes, need Basic); `maxpain` needs Basic.
 
 ```sh
 go install github.com/FlashAlpha-lab/flashalpha-go/cmd/flashalpha@latest
 export FLASHALPHA_API_KEY=YOUR_API_KEY
+flashalpha quote AAPL         # bid, ask, mid, last update
+flashalpha expirations AAPL   # next expiration, count, first 10 expirations with strike counts (--all for every one)
 flashalpha levels AAPL    # spot, call wall, put wall, gamma flip, max +/- gamma, highest OI strike
 flashalpha gex AAPL       # net GEX, gamma flip, top 10 strikes by |net GEX|, first expiry after today
 flashalpha greeks --spot 250 --strike 255 --dte 30 --sigma 0.25 --type call
@@ -101,6 +104,8 @@ flashalpha account        # plan, daily limit, used today, remaining, resets at
 flashalpha maxpain AAPL   # Basic plan: max pain strike, distance, put/call OI ratio, pin probability, walls
 ```
 
+- `quote SYMBOL [--json]` calls `StockQuoteTyped` (`GET /stockquote/{ticker}`, Free). It prints bid, ask, mid and lastUpdate, and notes that mid is (bid + ask) / 2, that lastPrice equals mid on this path, and that outside trading hours the quote can be from an earlier session. `--json` calls `StockQuote` and prints the API object as returned, including `endpoint_version` and `data_as_of`.
+- `expirations SYMBOL [--all] [--json]` calls `OptionsTyped` (`GET /v1/options/{ticker}`, Free). It prints the next expiration (the first listed expiry after today's New York date, the same choice as `gex --expiration next`), the count, and the first 10 expirations with their strike counts, earliest first (`--all` prints every one). `--json` prints `{"symbol", "next_expiration" (null when none), "expirations": [{"expiration", "strike_count"}], "expiration_count"}`, ascending.
 - `gex SYMBOL [--expiration next|YYYY-MM-DD] [--top N] [--json]`: `next` (default) picks the first listed expiry after today's New York date via `Options`, then calls `Gex` with `WithExpiration`.
 - `levels SYMBOL [--json]` calls `ExposureLevels`; `greeks` calls `Greeks`; `--json` prints the API response as indented JSON.
 - `iv --spot S --strike K --dte D --price P [--type call|put] [--json]` calls `IV` (`GET /v1/pricing/iv`). A 422 means the API could not determine IV because the price is outside the arbitrage-free range.

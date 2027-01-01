@@ -3,6 +3,41 @@
 All notable changes to `flashalpha-go` are documented here. This project follows
 [Keep a Changelog](https://keepachangelog.com/) and [Semantic Versioning](https://semver.org/).
 
+## [1.8.0] - 2027-01-01
+
+### Added
+- Two Free-plan commands in the `flashalpha` command-line tool (`cmd/flashalpha`), standard
+  library only. `levels`, `gex`, `greeks`, `iv`, `account`, `maxpain` and `version` are
+  unchanged.
+  - `flashalpha quote SYMBOL [--json]`: bid, ask, mid and last update of a stock quote
+    (`StockQuoteTyped`, `GET /stockquote/{ticker}`, Free), with a note that mid is
+    (bid + ask) / 2, that lastPrice equals mid on this path, and that outside trading hours
+    the quote can be from an earlier session. `--json` prints the API object as returned,
+    `endpoint_version` and `data_as_of` included.
+  - `flashalpha expirations SYMBOL [--all] [--json]`: the listed option expirations
+    (`OptionsTyped`, `GET /v1/options/{ticker}`, Free), earliest first, with the strike
+    count of each, the next expiration (the first listed expiry after today's New York
+    date, picked by the same code as `gex --expiration next`) and the count. Text shows the
+    first 10; `--all` shows every one. `--json` prints `symbol`, `next_expiration` (null
+    when there is none), `expirations` (`expiration`, `strike_count`) and
+    `expiration_count`.
+  - Both check the symbol before any request (exit 2), exit 1 on API errors, and never
+    print the key. A 403 prints the current and required plan and `try_instead` when the
+    API sends one; when it names no plan, the command says Basic or higher for ETF and
+    index symbols and Growth or higher for futures (`=F`).
+- README "Command line" section, llms.txt, the command's package doc and `flashalpha help`
+  describe both commands, with Sample data output.
+
+### Changed
+- `flashalpha version` prints 1.8.0.
+- A SYMBOL made only of dots (`.`, `..`) is a usage error (exit 2) on every command that
+  takes one, so it can never change the request path.
+
+### Fixed
+- The `StockQuoteResponse.LastPrice` doc comment now says it equals `Mid` on the equity/ETF
+  quote path and is not a last-trade price, and `LastUpdate` is documented as the quote
+  timestamp (it said "most recent trade price").
+
 ## [1.7.1] - 2026-12-31
 
 Documentation only: no API, type or CLI behaviour change. Release tag `v1.7.1`.

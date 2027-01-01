@@ -1,7 +1,9 @@
 // Command flashalpha is a command-line tool for the FlashAlpha options
 // analytics API: gamma exposure (GEX) by strike, key dealer positioning levels
 // (call wall, put wall, gamma flip), Black-Scholes-Merton option Greeks and
-// implied volatility, max pain, and the account's daily request quota.
+// implied volatility, max pain, stock quotes (bid, ask, mid), the listed option
+// expirations of an options chain with their strike counts, and the account's
+// daily request quota.
 //
 // Install:
 //
@@ -10,6 +12,8 @@
 // Usage:
 //
 //	export FLASHALPHA_API_KEY=YOUR_API_KEY
+//	flashalpha quote AAPL [--json]
+//	flashalpha expirations AAPL [--all] [--json]
 //	flashalpha levels AAPL [--json]
 //	flashalpha gex AAPL [--expiration next|YYYY-MM-DD] [--top N] [--json]
 //	flashalpha greeks --spot S --strike K --dte D --sigma V [--type call|put] [--json]

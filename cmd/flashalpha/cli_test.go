@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -509,8 +511,8 @@ func TestVersionAndHelp(t *testing.T) {
 	if code != exitOK || !strings.Contains(out, "flashalpha "+version) {
 		t.Errorf("version: exit = %d, out = %q", code, out)
 	}
-	if version != "1.7.1" {
-		t.Errorf("version = %q, want 1.7.1", version)
+	if version != "1.8.0" {
+		t.Errorf("version = %q, want 1.8.0", version)
 	}
 	code, out, _ = runCLI(f, "", "--help")
 	if code != exitOK || !strings.Contains(out, "flashalpha gex SYMBOL") {
@@ -1366,5 +1368,528 @@ func TestEmptyResponseNewCommandsExits1(t *testing.T) {
 		if code != exitAPI || out != "" || !strings.Contains(errOut, "empty or invalid response") {
 			t.Errorf("%v: exit = %d, stdout = %q, stderr = %q", args, code, out, errOut)
 		}
+	}
+}
+
+// ── quote ────────────────────────────────────────────────────────────────────
+
+// Sample data: synthetic quote with 2030 dates, not market data.
+const quoteBody = `{
+  "ticker": "AAPL",
+  "bid": 120.05,
+  "ask": 120.06,
+  "mid": 120.055,
+  "lastPrice": 120.055,
+  "lastUpdate": "2030-01-08T15:30:00Z",
+  "endpoint_version": "2030.01.01",
+  "data_as_of": {"node": "sample-node", "equity_feed": "2030-01-08T15:30:00Z"},
+  "sample_extra": "kept"
+}`
+
+// line is one label/value row as the CLI prints it.
+func line(label, value string) string {
+	return fmt.Sprintf("  %-19s %s\n", label, value)
+}
+
+func TestQuoteText(t *testing.T) {
+	f := newFakeAPI(t, map[string]func(http.ResponseWriter, *http.Request){
+		"/stockquote/AAPL": respond(200, quoteBody),
+	})
+	code, out, errOut := runCLI(f, testKey, "quote", "aapl")
+	if code != exitOK {
+		t.Fatalf("exit = %d, stderr = %q", code, errOut)
+	}
+	calls := f.calls()
+	if len(calls) != 1 || calls[0].Path != "/stockquote/AAPL" || len(calls[0].Query) != 0 || calls[0].Key != testKey {
+		t.Fatalf("requests = %+v, want one GET /stockquote/AAPL", calls)
+	}
+	want := "Stock quote for AAPL\n" +
+		line("Bid", "120.05") +
+		line("Ask", "120.06") +
+		line("Mid", "120.055") +
+		line("Last update", "2030-01-08T15:30:00Z") +
+		quoteNote + "\n"
+	if out != want {
+		t.Errorf("output = %q\nwant     %q", out, want)
+	}
+	for _, s := range []string{"(bid + ask) / 2", "lastPrice equals mid", "earlier session"} {
+		if !strings.Contains(quoteNote, s) {
+			t.Errorf("note missing %q", s)
+		}
+	}
+	if errOut != "" {
+		t.Errorf("stderr = %q, want empty", errOut)
+	}
+}
+
+func TestQuoteMissingFields(t *testing.T) {
+	// Sample data: a quote with no ask and no update time.
+	f := newFakeAPI(t, map[string]func(http.ResponseWriter, *http.Request){
+		"/stockquote/AAPL": respond(200, `{"ticker": "AAPL", "bid": 120, "ask": null, "mid": null}`),
+	})
+	code, out, errOut := runCLI(f, testKey, "quote", "AAPL")
+	if code != exitOK {
+		t.Fatalf("exit = %d, stderr = %q", code, errOut)
+	}
+	for _, want := range []string{line("Bid", "120.00"), line("Ask", "n/a"), line("Mid", "n/a"), line("Last update", "n/a")} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output missing %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestQuoteJSONAsReturned(t *testing.T) {
+	f := newFakeAPI(t, map[string]func(http.ResponseWriter, *http.Request){
+		"/stockquote/AAPL": respond(200, quoteBody),
+	})
+	code, out, errOut := runCLI(f, testKey, "quote", "--json", "AAPL")
+	if code != exitOK {
+		t.Fatalf("exit = %d, stderr = %q", code, errOut)
+	}
+	var got, sent map[string]interface{}
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("not JSON: %v\n%s", err, out)
+	}
+	if err := json.Unmarshal([]byte(quoteBody), &sent); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != len(sent) {
+		t.Errorf("JSON has %d fields, the API sent %d:\n%s", len(got), len(sent), out)
+	}
+	for k, v := range sent {
+		gb, _ := json.Marshal(got[k])
+		sb, _ := json.Marshal(v)
+		if string(gb) != string(sb) {
+			t.Errorf("%s = %s, want %s as returned", k, gb, sb)
+		}
+	}
+	if !strings.Contains(out, "\n  \"endpoint_version\": \"2030.01.01\"") {
+		t.Errorf("output is not indented JSON with endpoint_version:\n%s", out)
+	}
+	if len(f.calls()) != 1 {
+		t.Errorf("requests = %d, want 1", len(f.calls()))
+	}
+}
+
+func TestQuotePrice(t *testing.T) {
+	for in, want := range map[float64]string{100: "100.00", 100.5: "100.50", 120.055: "120.055", 1.23456: "1.2346", 0: "0.00"} {
+		v := in
+		if got := quotePrice(&v); got != want {
+			t.Errorf("quotePrice(%v) = %q, want %q", in, got, want)
+		}
+	}
+	if got := quotePrice(nil); got != "n/a" {
+		t.Errorf("quotePrice(nil) = %q", got)
+	}
+}
+
+// ── expirations ──────────────────────────────────────────────────────────────
+
+// Sample data: 2030 dates listed out of order, with a same-day expiry
+// (2030-01-08) and an entry that is not a date.
+const expirationsBody = `{
+  "symbol": "AAPL",
+  "expirations": [
+    {"expiration": "2030-01-18", "strikes": [110.0, 115.0, 120.0, 125.0]},
+    {"expiration": "2030-01-08", "strikes": [115.0, 120.0]},
+    {"expiration": "not-a-date", "strikes": [120.0]},
+    {"expiration": "2030-02-15", "strikes": [100.0, 110.0, 120.0, 130.0, 140.0]},
+    {"expiration": "2030-01-11", "strikes": [115.0, 120.0, 125.0]}
+  ],
+  "expiration_count": 5,
+  "total_contracts": 15
+}`
+
+// 10:00 in New York on 2030-01-08.
+var expirationsClock = time.Date(2030, 1, 8, 15, 0, 0, 0, time.UTC)
+
+// expirationTableRows returns the "date strikes" rows of the expirations table.
+func expirationTableRows(out string) []string {
+	var rows []string
+	for _, l := range strings.Split(out, "\n") {
+		fields := strings.Fields(l)
+		if len(fields) != 2 {
+			continue
+		}
+		if _, err := time.Parse("2006-01-02", fields[0]); err == nil {
+			rows = append(rows, fields[0]+"="+fields[1])
+		}
+	}
+	return rows
+}
+
+func TestExpirationsTextSortedAndSkipsToday(t *testing.T) {
+	fixClock(t, expirationsClock)
+	f := newFakeAPI(t, map[string]func(http.ResponseWriter, *http.Request){
+		"/v1/options/AAPL": respond(200, expirationsBody),
+	})
+	code, out, errOut := runCLI(f, testKey, "expirations", "aapl")
+	if code != exitOK {
+		t.Fatalf("exit = %d, stderr = %q", code, errOut)
+	}
+	calls := f.calls()
+	if len(calls) != 1 || calls[0].Path != "/v1/options/AAPL" || len(calls[0].Query) != 0 || calls[0].Key != testKey {
+		t.Fatalf("requests = %+v, want one GET /v1/options/AAPL", calls)
+	}
+	for _, want := range []string{
+		"Option expirations for AAPL\n",
+		line("Next expiration", "2030-01-11 (first after 2030-01-08, New York date)"),
+		line("Expirations", "4"),
+		"Expirations (4 of 4, earliest first)\n",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output missing %q:\n%s", want, out)
+		}
+	}
+	got := strings.Join(expirationTableRows(out), ",")
+	if want := "2030-01-08=2,2030-01-11=3,2030-01-18=4,2030-02-15=5"; got != want {
+		t.Errorf("rows = %s, want %s:\n%s", got, want, out)
+	}
+	if strings.Contains(out, "--all") {
+		t.Errorf("the --all hint is shown when every expiration is listed:\n%s", out)
+	}
+}
+
+func TestExpirationsNextUsesNewYorkDate(t *testing.T) {
+	// 21:30 in New York on 2030-01-10 is already 2030-01-11 in UTC; the New
+	// York date decides, so 2030-01-11 is still next.
+	fixClock(t, time.Date(2030, 1, 11, 2, 30, 0, 0, time.UTC))
+	f := newFakeAPI(t, map[string]func(http.ResponseWriter, *http.Request){
+		"/v1/options/AAPL": respond(200, expirationsBody),
+	})
+	code, out, errOut := runCLI(f, testKey, "expirations", "AAPL", "--json")
+	if code != exitOK {
+		t.Fatalf("exit = %d, stderr = %q", code, errOut)
+	}
+	var got map[string]interface{}
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("not JSON: %v\n%s", err, out)
+	}
+	if got["next_expiration"] != "2030-01-11" {
+		t.Errorf("next_expiration = %v, want 2030-01-11", got["next_expiration"])
+	}
+}
+
+func TestExpirationsJSONShape(t *testing.T) {
+	fixClock(t, expirationsClock)
+	f := newFakeAPI(t, map[string]func(http.ResponseWriter, *http.Request){
+		"/v1/options/AAPL": respond(200, expirationsBody),
+	})
+	code, out, errOut := runCLI(f, testKey, "expirations", "AAPL", "--json")
+	if code != exitOK {
+		t.Fatalf("exit = %d, stderr = %q", code, errOut)
+	}
+	var got map[string]interface{}
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("not JSON: %v\n%s", err, out)
+	}
+	if len(got) != 4 {
+		t.Errorf("JSON keys = %v, want symbol, next_expiration, expirations, expiration_count", got)
+	}
+	if got["symbol"] != "AAPL" || got["next_expiration"] != "2030-01-11" || got["expiration_count"] != 4.0 {
+		t.Errorf("JSON = %v", got)
+	}
+	rows, ok := got["expirations"].([]interface{})
+	if !ok || len(rows) != 4 {
+		t.Fatalf("expirations = %v", got["expirations"])
+	}
+	var pairs []string
+	for _, r := range rows {
+		m, ok := r.(map[string]interface{})
+		if !ok || len(m) != 2 {
+			t.Fatalf("row = %v, want expiration and strike_count", r)
+		}
+		pairs = append(pairs, fmt.Sprintf("%v=%v", m["expiration"], m["strike_count"]))
+	}
+	if g, want := strings.Join(pairs, ","), "2030-01-08=2,2030-01-11=3,2030-01-18=4,2030-02-15=5"; g != want {
+		t.Errorf("expirations = %s, want %s (ascending)", g, want)
+	}
+	if !strings.Contains(out, "\n  \"next_expiration\": \"2030-01-11\"") {
+		t.Errorf("output is not indented JSON:\n%s", out)
+	}
+}
+
+func TestExpirationsEmptyListNullNext(t *testing.T) {
+	fixClock(t, expirationsClock)
+	// Sample data: no listed expirations, then only a same-day one.
+	for _, body := range []string{
+		`{"symbol": "AAPL", "expirations": [], "expiration_count": 0, "total_contracts": 0}`,
+		`{"symbol": "AAPL", "expirations": [{"expiration": "2030-01-08", "strikes": [120.0]}], "expiration_count": 1, "total_contracts": 1}`,
+	} {
+		f := newFakeAPI(t, map[string]func(http.ResponseWriter, *http.Request){
+			"/v1/options/AAPL": respond(200, body),
+		})
+		code, out, errOut := runCLI(f, testKey, "expirations", "AAPL", "--json")
+		if code != exitOK {
+			t.Fatalf("%s: exit = %d, stderr = %q", body, code, errOut)
+		}
+		if !strings.Contains(out, "\"next_expiration\": null") {
+			t.Errorf("%s: next_expiration is not null:\n%s", body, out)
+		}
+		var got map[string]interface{}
+		if err := json.Unmarshal([]byte(out), &got); err != nil {
+			t.Fatalf("not JSON: %v\n%s", err, out)
+		}
+		if _, ok := got["expirations"].([]interface{}); !ok {
+			t.Errorf("%s: expirations = %v, want a list", body, got["expirations"])
+		}
+
+		code, out, errOut = runCLI(f, testKey, "expirations", "AAPL")
+		if code != exitOK || !strings.Contains(out, line("Next expiration", "none after 2030-01-08 (New York date)")) {
+			t.Errorf("%s: exit = %d, stderr = %q, out:\n%s", body, code, errOut, out)
+		}
+	}
+	// The empty list prints no table.
+	f := newFakeAPI(t, map[string]func(http.ResponseWriter, *http.Request){
+		"/v1/options/AAPL": respond(200, `{"symbol": "AAPL", "expirations": []}`),
+	})
+	_, out, _ := runCLI(f, testKey, "expirations", "AAPL")
+	if strings.Contains(out, "earliest first") || !strings.Contains(out, line("Expirations", "0")) {
+		t.Errorf("empty list output:\n%s", out)
+	}
+}
+
+func TestExpirationsAll(t *testing.T) {
+	fixClock(t, expirationsClock)
+	// Sample data: 12 weekly expiries in 2030, listed latest first.
+	var exps []string
+	for i := 12; i >= 1; i-- {
+		d := time.Date(2030, 1, 4, 0, 0, 0, 0, time.UTC).AddDate(0, 0, 7*i).Format("2006-01-02")
+		exps = append(exps, fmt.Sprintf(`{"expiration": %q, "strikes": [100.0, 110.0]}`, d))
+	}
+	body := `{"symbol": "AAPL", "expirations": [` + strings.Join(exps, ",") + `]}`
+	f := newFakeAPI(t, map[string]func(http.ResponseWriter, *http.Request){
+		"/v1/options/AAPL": respond(200, body),
+	})
+	code, out, errOut := runCLI(f, testKey, "expirations", "AAPL")
+	if code != exitOK {
+		t.Fatalf("exit = %d, stderr = %q", code, errOut)
+	}
+	rows := expirationTableRows(out)
+	if len(rows) != 10 || rows[0] != "2030-01-11=2" || rows[9] != "2030-03-15=2" {
+		t.Errorf("default rows = %v, want the first 10 earliest first:\n%s", rows, out)
+	}
+	if !strings.Contains(out, "Expirations (10 of 12, earliest first)") || !strings.Contains(out, "--all lists every expiration.") {
+		t.Errorf("output:\n%s", out)
+	}
+
+	code, out, errOut = runCLI(f, testKey, "expirations", "--all", "AAPL")
+	if code != exitOK {
+		t.Fatalf("--all: exit = %d, stderr = %q", code, errOut)
+	}
+	rows = expirationTableRows(out)
+	if len(rows) != 12 || rows[11] != "2030-03-29=2" || strings.Contains(out, "--all lists") {
+		t.Errorf("--all rows = %v:\n%s", rows, out)
+	}
+	if !strings.Contains(out, "Expirations (12 of 12, earliest first)") {
+		t.Errorf("--all output:\n%s", out)
+	}
+
+	// --json always lists every expiration.
+	_, out, _ = runCLI(f, testKey, "expirations", "AAPL", "--json")
+	var got expirationsView
+	if err := json.Unmarshal([]byte(out), &got); err != nil || len(got.Expirations) != 12 || got.ExpirationCount != 12 {
+		t.Errorf("--json = %+v, %v", got, err)
+	}
+}
+
+// ── quote and expirations: usage, key and errors ─────────────────────────────
+
+func quoteExpirationRoutes(status int, body string) map[string]func(http.ResponseWriter, *http.Request) {
+	return map[string]func(http.ResponseWriter, *http.Request){
+		"/stockquote/AAPL": respond(status, body),
+		"/v1/options/AAPL": respond(status, body),
+	}
+}
+
+func TestQuoteExpirationsBadUsageExits2(t *testing.T) {
+	f := newFakeAPI(t, quoteExpirationRoutes(200, quoteBody))
+	for _, args := range [][]string{
+		{"quote"},
+		{"quote", ""},
+		{"quote", "AA PL"},
+		{"quote", "AAPL/../account"},
+		{"quote", "AAPL?x=1"},
+		{"quote", "AAPL#1"},
+		{"quote", ".."},
+		{"expirations", "."},
+		{"quote", "AAPL", "MSFT"},
+		{"quote", "AAPL", "--all"},
+		{"quote", "AAPL", "--expiration", "2030-01-11"},
+		{"expirations"},
+		{"expirations", " "},
+		{"expirations", "AAPL/x"},
+		{"expirations", "AAPL", "MSFT"},
+		{"expirations", "AAPL", "--top", "3"},
+		{"expirations", "AAPL", "--all=maybe"},
+	} {
+		code, out, errOut := runCLI(f, testKey, args...)
+		if code != exitUsage || out != "" || errOut == "" {
+			t.Errorf("%q: exit = %d, stdout = %q, stderr = %q", args, code, out, errOut)
+		}
+		if strings.Contains(errOut, testKey) {
+			t.Errorf("%q: stderr contains the key", args)
+		}
+	}
+	// A missing key is a usage error too, also before any request.
+	for _, args := range [][]string{{"quote", "AAPL"}, {"expirations", "AAPL"}} {
+		code, out, errOut := runCLI(f, "", args...)
+		if code != exitUsage || out != "" || !strings.Contains(errOut, "FLASHALPHA_API_KEY is not set") {
+			t.Errorf("%v without a key: exit = %d, stdout = %q, stderr = %q", args, code, out, errOut)
+		}
+	}
+	if n := len(f.calls()); n != 0 {
+		t.Errorf("requests = %d, want 0", n)
+	}
+}
+
+func TestQuoteExpirationsUnauthorizedMasksKey(t *testing.T) {
+	body := `{"title": "Unauthorized", "status": 401, "detail": "Invalid API key ` + testKey + `."}`
+	f := newFakeAPI(t, quoteExpirationRoutes(401, body))
+	for _, args := range [][]string{
+		{"quote", "AAPL"}, {"quote", "AAPL", "--json"},
+		{"expirations", "AAPL"}, {"expirations", "AAPL", "--json"},
+	} {
+		code, out, errOut := runCLI(f, testKey, args...)
+		if code != exitAPI || out != "" {
+			t.Errorf("%v: exit = %d, stdout = %q", args, code, out)
+		}
+		if strings.Contains(errOut, testKey) {
+			t.Errorf("%v: stderr contains the key: %q", args, errOut)
+		}
+		if !strings.Contains(errOut, "HTTP 401") || !strings.Contains(errOut, "Invalid API key ***.") {
+			t.Errorf("%v: stderr = %q", args, errOut)
+		}
+	}
+}
+
+func TestQuoteExpirations403NamesPlan(t *testing.T) {
+	// The API names the plan and a try_instead.
+	body := `{"status": "ERROR", "error": "tier_restricted",
+	  "message": "ETF symbols require the Basic plan or higher.",
+	  "current_plan": "Free", "required_plan": "Basic", "try_instead": "/v1/options/AAPL"}`
+	for _, cmd := range []string{"quote", "expirations"} {
+		f := newFakeAPI(t, map[string]func(http.ResponseWriter, *http.Request){
+			"/stockquote/SPY": respond(403, body),
+			"/v1/options/SPY": respond(403, body),
+		})
+		code, out, errOut := runCLI(f, testKey, cmd, "SPY")
+		if code != exitAPI || out != "" {
+			t.Fatalf("%s: exit = %d, stdout = %q", cmd, code, out)
+		}
+		for _, want := range []string{"HTTP 403", "current plan:  Free", "required plan: Basic\n", "try instead:   /v1/options/AAPL"} {
+			if !strings.Contains(errOut, want) {
+				t.Errorf("%s: stderr missing %q:\n%s", cmd, want, errOut)
+			}
+		}
+	}
+
+	// Without required_plan and try_instead, the command names the plans by symbol kind.
+	bare := `{"error": "tier_restricted", "message": "Upgrade required.", "current_plan": "Free"}`
+	for _, c := range []struct{ cmd, sym, path, want string }{
+		{"quote", "QQQ", "/stockquote/QQQ", "required plan: " + symbolPlans},
+		{"expirations", "QQQ", "/v1/options/QQQ", "required plan: " + symbolPlans},
+		{"quote", "ES=F", "/stockquote/ES=F", "required plan: Growth\n"},
+		{"expirations", "ES=F", "/v1/options/ES=F", "required plan: Growth\n"},
+	} {
+		f := newFakeAPI(t, map[string]func(http.ResponseWriter, *http.Request){c.path: respond(403, bare)})
+		code, _, errOut := runCLI(f, testKey, c.cmd, c.sym, "--json")
+		if code != exitAPI || !strings.Contains(errOut, c.want) || strings.Contains(errOut, "try instead") {
+			t.Errorf("%s %s: exit = %d, stderr = %q", c.cmd, c.sym, code, errOut)
+		}
+	}
+}
+
+func TestQuoteExpirationsEmptyResponseExits1(t *testing.T) {
+	fixClock(t, expirationsClock)
+	for _, body := range []string{"", "{}", "not json"} {
+		f := newFakeAPI(t, quoteExpirationRoutes(200, body))
+		for _, args := range [][]string{
+			{"quote", "AAPL"}, {"quote", "AAPL", "--json"},
+			{"expirations", "AAPL"}, {"expirations", "AAPL", "--json"},
+		} {
+			code, out, errOut := runCLI(f, testKey, args...)
+			if code != exitAPI || out != "" || !strings.Contains(errOut, "empty or invalid response") {
+				t.Errorf("body %q %v: exit = %d, stdout = %q, stderr = %q", body, args, code, out, errOut)
+			}
+		}
+	}
+}
+
+func TestQuoteExpirationsOtherErrorsExit1(t *testing.T) {
+	echo := `{"status": "ERROR", "message": "No options data for key ` + testKey + `."}`
+	for _, status := range []int{404, 429, 500} {
+		f := newFakeAPI(t, quoteExpirationRoutes(status, echo))
+		for _, args := range [][]string{{"quote", "AAPL"}, {"expirations", "AAPL", "--json"}} {
+			code, out, errOut := runCLI(f, testKey, args...)
+			if code != exitAPI || out != "" || strings.Contains(errOut, testKey) || !strings.Contains(errOut, fmt.Sprintf("HTTP %d", status)) {
+				t.Errorf("%d %v: exit = %d, stdout = %q, stderr = %q", status, args, code, out, errOut)
+			}
+		}
+	}
+}
+
+// TestReadmeQuoteExpirationsSamples checks that the README's Sample data
+// blocks for quote and expirations are what the CLI prints for the same
+// Sample data.
+func TestReadmeQuoteExpirationsSamples(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "README.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	readme := strings.ReplaceAll(string(b), "\r\n", "\n")
+
+	fixClock(t, expirationsClock)
+	f := newFakeAPI(t, map[string]func(http.ResponseWriter, *http.Request){
+		"/stockquote/AAPL": respond(200, quoteBody),
+		"/v1/options/AAPL": respond(200, expirationsBody),
+	})
+	_, quoteOut, _ := runCLI(f, testKey, "quote", "AAPL")
+	_, expOut, _ := runCLI(f, testKey, "expirations", "AAPL")
+	block := "```text\n$ flashalpha quote AAPL\n" + quoteOut + "\n$ flashalpha expirations AAPL\n" + expOut + "```\n"
+	if !strings.Contains(readme, block) {
+		t.Errorf("README does not contain the CLI's output:\n%s", block)
+	}
+
+	_, jsonOut, _ := runCLI(f, testKey, "expirations", "AAPL", "--json")
+	start := strings.Index(readme, "```json\n{\n  \"symbol\": \"AAPL\",\n  \"next_expiration\"")
+	if start < 0 {
+		t.Fatal("README has no expirations --json sample")
+	}
+	body := readme[start+len("```json\n"):]
+	body = body[:strings.Index(body, "```")]
+	var inReadme, printed interface{}
+	if err := json.Unmarshal([]byte(body), &inReadme); err != nil {
+		t.Fatalf("README JSON sample: %v", err)
+	}
+	if err := json.Unmarshal([]byte(jsonOut), &printed); err != nil {
+		t.Fatal(err)
+	}
+	rb, _ := json.Marshal(inReadme)
+	pb, _ := json.Marshal(printed)
+	if string(rb) != string(pb) {
+		t.Errorf("README JSON sample = %s\nCLI prints          %s", rb, pb)
+	}
+}
+
+func TestQuoteExpirationsHelp(t *testing.T) {
+	f := newFakeAPI(t, nil)
+	for cmd, want := range map[string]string{
+		"quote":       "usage: flashalpha quote SYMBOL [--json]",
+		"expirations": "usage: flashalpha expirations SYMBOL [--all] [--json]",
+	} {
+		code, out, _ := runCLI(f, "", cmd, "-h")
+		if code != exitOK || !strings.Contains(out, want) {
+			t.Errorf("%s -h: exit = %d, out = %q", cmd, code, out)
+		}
+	}
+	_, out, _ := runCLI(f, "", "help")
+	for _, want := range []string{"flashalpha quote SYMBOL [--json]", "flashalpha expirations SYMBOL [--all] [--json]", "quote    Stock quote", "expirations\n"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("help missing %q", want)
+		}
+	}
+	if n := len(f.calls()); n != 0 {
+		t.Errorf("requests = %d, want 0", n)
 	}
 }

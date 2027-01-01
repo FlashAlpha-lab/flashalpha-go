@@ -10,8 +10,9 @@ pain, 0DTE analytics, the options chain, and a **live options screener**
 This client calls it from Go with typed responses and no external dependencies.
 
 The module also ships `flashalpha`, a command-line tool for gamma exposure (GEX), key
-levels (call wall, put wall, gamma flip), option Greeks, implied volatility (IV), max pain
-and your account's daily request quota. See [Command line](#command-line).
+levels (call wall, put wall, gamma flip), option Greeks, implied volatility (IV), max pain,
+stock quotes, the option expirations of an options chain, and your account's daily request
+quota. See [Command line](#command-line).
 
 > 🔑 **[Get a free API key at flashalpha.com →](https://flashalpha.com/?utm_source=github&utm_medium=readme&utm_campaign=repo-flashalpha-go&utm_content=intro)** · 📚 [API documentation](https://flashalpha.com/docs/lab-api-overview?utm_source=github&utm_medium=readme&utm_campaign=repo-flashalpha-go&utm_content=intro) · 💹 [FlashAlpha options analytics API](https://flashalpha.com/?utm_source=github&utm_medium=readme&utm_campaign=repo-flashalpha-go&utm_content=intro)
 
@@ -178,8 +179,9 @@ fmt.Println(screen)
 
 ## Command line
 
-`flashalpha` is an options CLI for the terminal, shell scripts and cron: gamma exposure
-(GEX) by strike, key dealer positioning levels (call wall, put wall, gamma flip),
+`flashalpha` is an options CLI for the terminal, shell scripts and cron: a stock quote
+(bid, ask, mid), the option expirations of an options chain with their strike counts, gamma
+exposure (GEX) by strike, key dealer positioning levels (call wall, put wall, gamma flip),
 Black-Scholes-Merton option Greeks, implied volatility (IV) from an option price, max pain
 from the command line, and how many of today's API requests your key has left. It is one
 binary built with the Go standard library. Every command except `maxpain` works on a Free
@@ -189,6 +191,8 @@ API key; `maxpain` needs the Basic plan.
 go install github.com/FlashAlpha-lab/flashalpha-go/cmd/flashalpha@latest
 export FLASHALPHA_API_KEY=YOUR_API_KEY
 
+flashalpha quote AAPL
+flashalpha expirations AAPL
 flashalpha levels AAPL
 flashalpha gex AAPL
 flashalpha iv --spot 200 --strike 210 --dte 45 --price 4
@@ -219,6 +223,64 @@ Top 3 strikes by |net GEX|
       255.00       62,200,000       71,800,000       -9,600,000
       250.00       54,300,000       96,400,000      -42,100,000
       245.00      -13,500,000       38,200,000      -51,700,000
+```
+
+### Stock quote and option expirations (Free)
+
+`flashalpha quote SYMBOL` prints the stock quote of `GET /stockquote/{ticker}`: bid, ask,
+mid and the last update time. `mid` is `(bid + ask) / 2`, and the API's `lastPrice` equals
+`mid` on this path (it is not a last-trade price). Outside trading hours the quote can be
+from an earlier session. `--json` prints the API object as returned, `endpoint_version` and
+`data_as_of` included.
+
+`flashalpha expirations SYMBOL` lists the option expirations of `GET /v1/options/{ticker}`
+(options chain metadata), earliest first, with the number of strikes listed for each. It
+also prints the next expiration, the first listed expiry after today's date in New York
+(the same choice `gex --expiration next` makes, so a same-day expiry is skipped), and the
+count. It shows the first 10 expirations; `--all` shows every one.
+
+> Sample data: synthetic values and 2030 dates, not market data.
+
+```text
+$ flashalpha quote AAPL
+Stock quote for AAPL
+  Bid                 120.05
+  Ask                 120.06
+  Mid                 120.055
+  Last update         2030-01-08T15:30:00Z
+Note: mid is (bid + ask) / 2, and lastPrice equals mid on this path (it is not a last-trade price). Outside trading hours the quote can be from an earlier session.
+
+$ flashalpha expirations AAPL
+Option expirations for AAPL
+  Next expiration     2030-01-11 (first after 2030-01-08, New York date)
+  Expirations         4
+
+Expirations (4 of 4, earliest first)
+  Expiration  Strikes
+  2030-01-08        2
+  2030-01-11        3
+  2030-01-18        4
+  2030-02-15        5
+```
+
+`expirations --json` prints one object for `jq` and scripts. `next_expiration` is `null`
+when no listed expiry is after today; `expirations` is in ascending date order and always
+complete.
+
+> Sample data: synthetic values and 2030 dates, not market data.
+
+```json
+{
+  "symbol": "AAPL",
+  "next_expiration": "2030-01-11",
+  "expirations": [
+    {"expiration": "2030-01-08", "strike_count": 2},
+    {"expiration": "2030-01-11", "strike_count": 3},
+    {"expiration": "2030-01-18", "strike_count": 4},
+    {"expiration": "2030-02-15", "strike_count": 5}
+  ],
+  "expiration_count": 4
+}
 ```
 
 ### Implied volatility and account quota (Free)
@@ -281,6 +343,8 @@ Max pain by expiration (5 of 12, earliest first)
 
 | Command | What it prints | API call | Plan |
 |---|---|---|---|
+| `flashalpha quote SYMBOL [--json]` | Bid, ask, mid, last update, and a note on what mid and lastPrice mean | `GET /stockquote/{ticker}` | Free |
+| `flashalpha expirations SYMBOL [--all] [--json]` | Next expiration (first after today's New York date), the count, and the first 10 expirations with their strike counts (all with `--all`) | `GET /v1/options/{ticker}` | Free |
 | `flashalpha levels SYMBOL [--json]` | Spot, call wall, put wall, gamma flip with its status, max positive and negative gamma, highest open interest strike | `GET /v1/exposure/levels/{symbol}` | Free |
 | `flashalpha gex SYMBOL [--expiration next\|YYYY-MM-DD] [--top N] [--json]` | Net GEX, gamma flip with its status, and the top N strikes by \|net GEX\| (default 10) | `GET /v1/options/{ticker}` for `next`, then `GET /v1/exposure/gex/{symbol}?expiration=...` | Free for one expiry after today on stocks |
 | `flashalpha greeks --spot S --strike K --dte D --sigma V [--type call\|put] [--json]` | BSM price, delta, gamma, theta, vega, rho, vanna, charm, vomma | `GET /v1/pricing/greeks` | Free |
@@ -291,8 +355,10 @@ Max pain by expiration (5 of 12, earliest first)
 
 - `--expiration next` (the default for `gex`) picks the first listed expiry after today's
   date in New York. A same-day (0DTE) expiry needs Growth.
-- `--json` prints the API response as indented JSON, for `jq` and scripts. `account --json`
-  removes `email` and `user_id`. `maxpain --json` removes the API's `signal` field and the
+- `--json` prints the API response as indented JSON, for `jq` and scripts. `quote --json`
+  prints the API object as returned. `expirations --json` prints `symbol`,
+  `next_expiration`, `expirations` (`expiration`, `strike_count`) and `expiration_count`.
+  `account --json` removes `email` and `user_id`. `maxpain --json` removes the API's `signal` field and the
   dealer alignment `description`.
 - `iv` checks its inputs before any request: spot, strike and price above 0, dte 0 or more.
   When the API answers 422, the command prints "the API could not determine IV: the price
@@ -303,7 +369,12 @@ Max pain by expiration (5 of 12, earliest first)
   as an unverified level, or as not available when there is no number.
 - A Free key covers stocks such as AAPL. ETFs such as SPY and QQQ, and indexes such as SPX,
   need Basic or higher. When a plan is too low, the command prints the current and required
-  plan, and the API's `try_instead` suggestion when there is one.
+  plan, and the API's `try_instead` suggestion when there is one. On `quote` and
+  `expirations` (Free endpoints) a 403 is about the symbol: when the API names no required
+  plan, the command says Basic or higher for ETF and index symbols and Growth or higher for
+  futures (`=F`).
+- Every command that takes a SYMBOL checks it before any request (one symbol, no spaces,
+  `/`, `?` or `#`, not only dots) and exits 2 when it is wrong.
 - The key is read only from `FLASHALPHA_API_KEY` and is never printed: it is replaced with
   `***` in any message, and the library masks it in every `APIError` too.
 - Exit codes: `0` success, `1` API or network error, `2` usage error (including a missing

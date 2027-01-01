@@ -24,8 +24,11 @@ type StockQuoteResponse struct {
 	Ask *float64 `json:"ask"`
 	// Mid is (bid + ask) / 2.
 	Mid *float64 `json:"mid"`
-	// LastPrice is the most recent trade price (camelCase on the wire).
+	// LastPrice equals Mid on the equity/ETF quote path; it is not an
+	// independently sourced last-trade price (camelCase on the wire).
 	LastPrice *float64 `json:"lastPrice"`
-	// LastUpdate is the wire-format last-update timestamp (camelCase).
+	// LastUpdate is the quote timestamp, not a separate last-trade timestamp
+	// (camelCase on the wire). Outside trading hours the latest available
+	// quote can be from an earlier session.
 	LastUpdate *string `json:"lastUpdate"`
 }

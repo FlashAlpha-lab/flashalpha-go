@@ -17,7 +17,7 @@ import (
 )
 
 // version is the flashalpha-go release this command ships in.
-const version = "1.7.1"
+const version = "1.8.0"
 
 // Exit codes.
 const (
@@ -34,9 +34,12 @@ var now = time.Now
 
 const usageText = `flashalpha - options analytics from the command line: gamma exposure (GEX),
 key dealer positioning levels (call wall, put wall, gamma flip), BSM option Greeks,
-implied volatility (IV), max pain and your account's daily quota.
+implied volatility (IV), max pain, stock quotes, option expirations (options chain
+metadata) and your account's daily quota.
 
 Usage:
+  flashalpha quote SYMBOL [--json]
+  flashalpha expirations SYMBOL [--all] [--json]
   flashalpha levels SYMBOL [--json]
   flashalpha gex SYMBOL [--expiration next|YYYY-MM-DD] [--top N] [--json]
   flashalpha greeks --spot S --strike K --dte D --sigma V [--type call|put] [--json]
@@ -46,6 +49,11 @@ Usage:
   flashalpha version
 
 Commands:
+  quote    Stock quote: bid, ask, mid and last update. Free plan.
+  expirations
+           Listed option expirations, earliest first, with the strike count of
+           each, the next expiration (the first listed expiry after today's New
+           York date) and the count. Shows 10; --all shows every one. Free plan.
   levels   Key levels: spot, call wall, put wall, gamma flip, max positive and
            negative gamma, highest open interest strike. Free plan.
   gex      Gamma exposure for one expiry: net GEX, gamma flip and the top N
@@ -63,7 +71,9 @@ Commands:
 
   --json prints the API response as indented JSON. account --json leaves out
   email and user_id; maxpain --json leaves out signal and the alignment
-  description.
+  description. expirations --json prints symbol, next_expiration (null when
+  there is none), expirations (expiration and strike_count, earliest first) and
+  expiration_count.
 
 The API key is read from FLASHALPHA_API_KEY:
   export FLASHALPHA_API_KEY=YOUR_API_KEY
@@ -74,13 +84,27 @@ Exit codes: 0 success, 1 API or network error, 2 usage error.
 `
 
 var commandUsage = map[string]string{
-	"levels":  "flashalpha levels SYMBOL [--json]",
-	"gex":     "flashalpha gex SYMBOL [--expiration next|YYYY-MM-DD] [--top N] [--json]",
-	"greeks":  "flashalpha greeks --spot S --strike K --dte D --sigma V [--type call|put] [--json]",
-	"iv":      "flashalpha iv --spot S --strike K --dte D --price P [--type call|put] [--json]",
-	"account": "flashalpha account [--json]",
-	"maxpain": "flashalpha maxpain SYMBOL [--expiration YYYY-MM-DD] [--json]",
+	"quote":       "flashalpha quote SYMBOL [--json]",
+	"expirations": "flashalpha expirations SYMBOL [--all] [--json]",
+	"levels":      "flashalpha levels SYMBOL [--json]",
+	"gex":         "flashalpha gex SYMBOL [--expiration next|YYYY-MM-DD] [--top N] [--json]",
+	"greeks":      "flashalpha greeks --spot S --strike K --dte D --sigma V [--type call|put] [--json]",
+	"iv":          "flashalpha iv --spot S --strike K --dte D --price P [--type call|put] [--json]",
+	"account":     "flashalpha account [--json]",
+	"maxpain":     "flashalpha maxpain SYMBOL [--expiration YYYY-MM-DD] [--json]",
 }
+
+// symbolPlans names the plans that cover a symbol the Free plan does not, on
+// an endpoint that is itself Free (quote, expirations). It is shown as the
+// required plan when a 403 body does not name one.
+const symbolPlans = "Basic or higher for ETF and index symbols, Growth or higher for futures (=F)"
+
+// expirationsShown is how many expirations the expirations command prints
+// without --all.
+const expirationsShown = 10
+
+// quoteNote explains the quote fields (from the API reference).
+const quoteNote = "Note: mid is (bid + ask) / 2, and lastPrice equals mid on this path (it is not a last-trade price). Outside trading hours the quote can be from an earlier session."
 
 // maxPainPlan is the plan GET /v1/maxpain/{symbol} needs (Basic or higher). It
 // is shown as the required plan when a 403 body does not name one.
@@ -126,6 +150,10 @@ func run(args []string, getenv func(string) string, newClient func(key string) *
 		}
 		fmt.Fprintf(out, "flashalpha %s (flashalpha-go)\n", version)
 		return finish(out, errw)
+	case "quote":
+		act, err = parseQuote(rest)
+	case "expirations":
+		act, err = parseExpirations(rest)
 	case "levels":
 		act, err = parseLevels(rest)
 	case "gex":
@@ -212,10 +240,45 @@ func oneSymbol(positional []string) (string, error) {
 		return "", fmt.Errorf("expected one SYMBOL, got %d arguments", len(positional))
 	}
 	sym := strings.ToUpper(strings.TrimSpace(positional[0]))
-	if sym == "" || strings.ContainsAny(sym, " \t\r\n/?#") {
+	// "." and ".." are path segments, not symbols: they would change the
+	// request path.
+	if sym == "" || strings.ContainsAny(sym, " \t\r\n/?#") || strings.Trim(sym, ".") == "" {
 		return "", fmt.Errorf("invalid SYMBOL %q", positional[0])
 	}
 	return sym, nil
+}
+
+func parseQuote(args []string) (action, error) {
+	fs := newFlagSet("quote")
+	asJSON := fs.Bool("json", false, "print the API response as JSON")
+	positional, err := parseArgs(fs, args)
+	if err != nil {
+		return nil, err
+	}
+	sym, err := oneSymbol(positional)
+	if err != nil {
+		return nil, err
+	}
+	return func(ctx context.Context, c *flashalpha.Client, w io.Writer) error {
+		return runQuote(ctx, c, w, sym, *asJSON)
+	}, nil
+}
+
+func parseExpirations(args []string) (action, error) {
+	fs := newFlagSet("expirations")
+	asJSON := fs.Bool("json", false, "print the expirations as JSON")
+	all := fs.Bool("all", false, "list every expiration, not only the first 10")
+	positional, err := parseArgs(fs, args)
+	if err != nil {
+		return nil, err
+	}
+	sym, err := oneSymbol(positional)
+	if err != nil {
+		return nil, err
+	}
+	return func(ctx context.Context, c *flashalpha.Client, w io.Writer) error {
+		return runExpirations(ctx, c, w, sym, *all, *asJSON)
+	}, nil
 }
 
 func parseLevels(args []string) (action, error) {
@@ -387,6 +450,147 @@ func parseMaxPain(args []string) (action, error) {
 }
 
 // ── commands ─────────────────────────────────────────────────────────────────
+
+// nameSymbolPlan fills in the required plan of a 403 from a Free endpoint
+// (quote, expirations) when the API does not name one: there the symbol, not
+// the endpoint, needs the higher plan.
+func nameSymbolPlan(err error, sym string) {
+	var tier *flashalpha.TierRestrictedError
+	if errors.As(err, &tier) && tier.RequiredPlan == "" {
+		tier.RequiredPlan = symbolPlans
+		if strings.HasSuffix(sym, "=F") {
+			tier.RequiredPlan = futuresPlan
+		}
+	}
+}
+
+// runQuote prints the stock quote of GET /stockquote/{ticker}. The text uses
+// StockQuoteTyped; --json prints the API object as returned (StockQuote), so
+// every field the API sends, endpoint_version and data_as_of included, is kept.
+func runQuote(ctx context.Context, c *flashalpha.Client, w io.Writer, sym string, asJSON bool) error {
+	if asJSON {
+		raw, err := c.StockQuote(ctx, sym)
+		nameSymbolPlan(err, sym)
+		if err := checkResponse(raw, err); err != nil {
+			return err
+		}
+		return writeJSON(w, raw)
+	}
+	q, err := c.StockQuoteTyped(ctx, sym)
+	nameSymbolPlan(err, sym)
+	if err != nil {
+		return err
+	}
+	if q.Ticker == "" && q.Bid == nil && q.Ask == nil && q.Mid == nil && q.LastUpdate == nil {
+		return errors.New("the API returned an empty or invalid response")
+	}
+	fmt.Fprintf(w, "Stock quote for %s\n", nonEmpty(q.Ticker, sym))
+	row(w, "Bid", quotePrice(q.Bid))
+	row(w, "Ask", quotePrice(q.Ask))
+	row(w, "Mid", quotePrice(q.Mid))
+	lastUpdate := "n/a"
+	if q.LastUpdate != nil && *q.LastUpdate != "" {
+		lastUpdate = *q.LastUpdate
+	}
+	row(w, "Last update", lastUpdate)
+	fmt.Fprintln(w, quoteNote)
+	return nil
+}
+
+// quotePrice formats a quote price with 2 to 4 decimals, e.g. 100.5 as
+// "100.50" and 100.505 as "100.505".
+func quotePrice(v *float64) string {
+	if v == nil {
+		return "n/a"
+	}
+	s := strings.TrimRight(strconv.FormatFloat(*v, 'f', 4, 64), "0")
+	if decimals := len(s) - strings.IndexByte(s, '.') - 1; decimals < 2 {
+		s += strings.Repeat("0", 2-decimals)
+	}
+	return s
+}
+
+// expirationRow is one listed expiration and how many strikes it lists.
+type expirationRow struct {
+	Expiration  string `json:"expiration"`
+	StrikeCount int    `json:"strike_count"`
+}
+
+// expirationsView is what the expirations command prints, and its --json shape.
+type expirationsView struct {
+	Symbol string `json:"symbol"`
+	// NextExpiration is the first listed expiry after today's New York date,
+	// or nil (JSON null) when there is none.
+	NextExpiration *string `json:"next_expiration"`
+	// Expirations holds every listed expiration with a valid YYYY-MM-DD date,
+	// earliest first.
+	Expirations     []expirationRow `json:"expirations"`
+	ExpirationCount int             `json:"expiration_count"`
+}
+
+// summarizeExpirations sorts the listed expirations (dropping any that is not
+// a YYYY-MM-DD date) and picks the next one with nextExpiration, the same
+// choice the gex command makes for --expiration next.
+func summarizeExpirations(chain *flashalpha.OptionsResponse, sym, today string) expirationsView {
+	rows := make([]expirationRow, 0, len(chain.Expirations))
+	for _, e := range chain.Expirations {
+		d := strings.TrimSpace(e.Expiration)
+		if _, err := time.Parse("2006-01-02", d); err != nil {
+			continue
+		}
+		rows = append(rows, expirationRow{Expiration: d, StrikeCount: len(e.Strikes)})
+	}
+	sort.SliceStable(rows, func(i, j int) bool { return rows[i].Expiration < rows[j].Expiration })
+	view := expirationsView{Symbol: nonEmpty(chain.Symbol, sym), Expirations: rows, ExpirationCount: len(rows)}
+	if next := nextExpiration(chain.Expirations, today); next != "" {
+		view.NextExpiration = &next
+	}
+	return view
+}
+
+// runExpirations lists the option expirations of GET /v1/options/{ticker}.
+func runExpirations(ctx context.Context, c *flashalpha.Client, w io.Writer, sym string, all, asJSON bool) error {
+	chain, err := c.OptionsTyped(ctx, sym)
+	nameSymbolPlan(err, sym)
+	if err != nil {
+		return err
+	}
+	if chain.Symbol == "" && chain.Expirations == nil {
+		return errors.New("the API returned an empty or invalid response")
+	}
+	today, err := newYorkToday()
+	if err != nil {
+		return err
+	}
+	view := summarizeExpirations(chain, sym, today)
+	if asJSON {
+		return writeJSON(w, view)
+	}
+
+	fmt.Fprintf(w, "Option expirations for %s\n", view.Symbol)
+	next := "none after " + today + " (New York date)"
+	if view.NextExpiration != nil {
+		next = *view.NextExpiration + " (first after " + today + ", New York date)"
+	}
+	row(w, "Next expiration", next)
+	row(w, "Expirations", strconv.Itoa(view.ExpirationCount))
+	if view.ExpirationCount == 0 {
+		return nil
+	}
+	shown := view.Expirations
+	if !all && len(shown) > expirationsShown {
+		shown = shown[:expirationsShown]
+	}
+	fmt.Fprintf(w, "\nExpirations (%d of %d, earliest first)\n", len(shown), view.ExpirationCount)
+	fmt.Fprintf(w, "  %10s %8s\n", "Expiration", "Strikes")
+	for _, r := range shown {
+		fmt.Fprintf(w, "  %10s %8d\n", r.Expiration, r.StrikeCount)
+	}
+	if len(shown) < view.ExpirationCount {
+		fmt.Fprintln(w, "  --all lists every expiration.")
+	}
+	return nil
+}
 
 func runLevels(ctx context.Context, c *flashalpha.Client, w io.Writer, sym string, asJSON bool) error {
 	raw, err := c.ExposureLevels(ctx, sym)
